@@ -50,7 +50,10 @@ for (const r of ROLES) {
   const consoleErrors = [];
   const networkErrors = [];
   page.on('console', msg => {
-    if (msg.type() === 'error') consoleErrors.push(msg.text());
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+      if (consoleErrors.length <= 6) console.log(`  CONSOLE ERR: ${msg.text().slice(0, 200)}`);
+    }
   });
   page.on('response', res => {
     if (res.status() === 403 || res.status() === 500) networkErrors.push({ url: res.url(), status: res.status() });
@@ -68,10 +71,6 @@ for (const r of ROLES) {
   // Walk all menu tabs for this role
   const menus = MENUS[r.role] || [r.path];
   for (const route of menus) {
-    const pageConsoleErrors = [];
-    page.on('console', msg => {
-      if (msg.type() === 'error') pageConsoleErrors.push(msg.text());
-    });
     await page.goto(BASE + route);
     await page.waitForLoadState('networkidle');
     await page.waitForTimeout(600);
@@ -79,9 +78,8 @@ for (const r of ROLES) {
 
     const has403 = networkErrors.some(e => e.status === 403);
     const has500 = networkErrors.some(e => e.status === 500);
-    const ok = !has403 && !has500;
-    log(`${r.role}:${route}`, ok, `403=${has403} 500=${has500} consoleErrors=${pageConsoleErrors.length}`);
-    page.removeAllListeners('console');
+    const ok = !has403 && !has500 && consoleErrors.length === 0;
+    log(`${r.role}:${route}`, ok, `403=${has403} 500=${has500} consoleErrors=${consoleErrors.length}`);
   }
 
   // Verify API calls return zero 403/500 for key endpoints

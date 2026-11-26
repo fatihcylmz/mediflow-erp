@@ -54,7 +54,7 @@ export default function CreateUserModal({ visible, onCancel, onSuccess, createUs
   const [selectedRole, setSelectedRole] = useState<string>('');
 
   useEffect(() => {
-    if (!visible) {
+    if (visible) {
       form.resetFields();
       setSelectedRole('');
     }

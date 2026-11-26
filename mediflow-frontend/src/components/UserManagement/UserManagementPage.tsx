@@ -252,7 +252,7 @@ export default function UserManagementPage() {
       {/* Header Section - Modern Cards */}
       <Card
         className="rounded-xl shadow-sm border-0 bg-white"
-        bodyStyle={{ padding: 0 }}
+        styles={{ body: { padding: 0 } }}
       >
         <div style={{ padding: 24, borderBottom: '1px solid #f1f5f9' }}>
           <Row justify="space-between" align="middle">

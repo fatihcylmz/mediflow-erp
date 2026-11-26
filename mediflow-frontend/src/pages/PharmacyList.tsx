@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, Space, Popconfirm, Tag, Row, Col, Empty, Tooltip } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, Space, Popconfirm, Tag, Row, Col, Empty, Tooltip } from 'antd';
+import { App } from 'antd';
 import { ShopOutlined, PlusOutlined, EditOutlined, DeleteOutlined, InboxOutlined, ReloadOutlined, SearchOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
@@ -9,7 +10,7 @@ const { Title, Text } = Typography;
 interface Pharmacy {
   id: string;
   name: string;
-  gln: string; 
+  gln: string;
   taxNumber: string;
   pharmacistName: string;
   pharmacistLicenseNumber: string;
@@ -35,6 +36,7 @@ export default function PharmacyList() {
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const { message } = App.useApp();
 
   // Eczane CRUD Modal State'leri
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
@@ -56,7 +58,7 @@ export default function PharmacyList() {
       setLoading(true);
       const [pharmRes, drugRes] = await Promise.all([
         api.get('/api/app/pharmacy'),
-        api.get('/api/app/drug') 
+        api.get('/api/app/drug')
       ]);
       setPharmacies(pharmRes.data.items || []);
       setDrugs(drugRes.data.items || []);
@@ -113,13 +115,13 @@ export default function PharmacyList() {
 
     try {
       const response = await api.get('/api/app/pharmacy-stock');
-      
+
       // KONSOL KONTROLLERİ: Sorunun nerede olduğunu tam buradan anlayacağız.
       console.log("BACKEND'DEN GELEN TÜM STOKLAR:", response.data);
 
       const allStocks = response.data.items || [];
       const filtered = allStocks.filter((stock: PharmacyStock) => stock.pharmacyId === pharmacy.id);
-      
+
       console.log(`FİLTRELENMİŞ STOKLAR (${pharmacy.name}):`, filtered);
 
       setPharmacyStocks(filtered);
@@ -163,20 +165,20 @@ export default function PharmacyList() {
       }
     },
     { title: 'Lot Numarası', dataIndex: 'lotNumber', key: 'lotNumber', render: (lot: string) => <Tag>{lot}</Tag> },
-    { 
-      title: 'SKT', 
-      dataIndex: 'expirationDate', 
+    {
+      title: 'SKT',
+      dataIndex: 'expirationDate',
       key: 'expirationDate',
       render: (date: string) => {
         const isExpired = new Date(date) < new Date();
         return <Text type={isExpired ? "danger" : undefined}>{new Date(date).toLocaleDateString('tr-TR')}</Text>;
       }
     },
-    { 
-      title: 'Miktar', 
-      dataIndex: 'quantity', 
-      key: 'quantity', 
-      render: (qty: number) => <Text strong type="success">{qty} Kutu</Text> 
+    {
+      title: 'Miktar',
+      dataIndex: 'quantity',
+      key: 'quantity',
+      render: (qty: number) => <Text strong type="success">{qty} Kutu</Text>
     }
   ];
 

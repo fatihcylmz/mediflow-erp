@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, Select, DatePicker, Space, Popconfirm, Tag, Row, Col, Avatar, Tooltip, Divider, Empty } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, Select, DatePicker, Space, Popconfirm, Tag, Row, Col, Avatar, Tooltip, Divider, Empty } from 'antd';
+import { App } from 'antd';
 import {
   FileProtectOutlined, PlusOutlined, EditOutlined, DeleteOutlined,
   UserOutlined, TeamOutlined, MedicineBoxOutlined, CalendarOutlined,
@@ -33,6 +34,7 @@ export default function PrescriptionList() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchText, setSearchText] = useState('');
+  const { message } = App.useApp();
 
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
   const [form] = Form.useForm();

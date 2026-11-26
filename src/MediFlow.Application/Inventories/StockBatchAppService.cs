@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
+using Volo.Abp.Users;
 using MediFlow.Drugs;
 using MediFlow.Warehouses;
 
@@ -29,6 +32,22 @@ public class StockBatchAppService : CrudAppService<
         _stockMovementLogRepository = stockMovementLogRepository;
         _warehouseRepository = warehouseRepository;
         _drugRepository = drugRepository;
+    }
+
+    public override async Task<PagedResultDto<StockBatchDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    {
+        // Depo rolü: yalnızca kendi deposundaki stok batch'leri dönsün
+        var warehouseName = CurrentUser.FindClaim("WarehouseName")?.Value;
+        if (!string.IsNullOrEmpty(warehouseName))
+        {
+            var warehouse = (await _warehouseRepository.GetListAsync(w => w.Name == warehouseName)).FirstOrDefault();
+            if (warehouse != null)
+            {
+                var all = await Repository.GetListAsync(b => b.WarehouseId == warehouse.Id);
+                return new PagedResultDto<StockBatchDto>(all.Count, ObjectMapper.Map<List<StockBatch>, List<StockBatchDto>>(all));
+            }
+        }
+        return await base.GetListAsync(input);
     }
 
     /// <summary>

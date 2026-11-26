@@ -1,7 +1,8 @@
 // MediFlow FAZ 3 Kapsamlı E2E — 4 rol, tüm sayfalar, 403/500 kontrolü, ekran görüntüleri
-import { chromium } from 'playwright';
+import pw from '/Users/trana/OneDrive/Desktop/aspnet-core/mediflow-frontend/node_modules/playwright/index.js';
+const { chromium } = pw;
 
-const BASE = 'http://localhost:5173';
+const BASE = 'http://localhost:5175';
 const API = 'http://localhost:5000';
 const OUT = 'C:/Users/trana/.local/bin/e2e-screens';
 import fs from 'node:fs';
@@ -35,7 +36,7 @@ async function login(page, user, pass, expectedRole) {
   await page.fill('input[autocomplete="username"]', user);
   await page.fill('input[autocomplete="current-password"]', pass);
   await page.click('button[type="submit"]');
-  await page.waitForTimeout(1500);
+  await page.waitForURL(`${BASE}/${expectedRole}`, { timeout: 8000 });
   const storedRole = await page.evaluate(() => localStorage.getItem('role'));
   const token = await page.evaluate(() => localStorage.getItem('token'));
   log(`login:${user}`, storedRole === expectedRole, `role=${storedRole}`);
@@ -76,7 +77,7 @@ for (const r of ROLES) {
     const has403 = networkErrors.some(e => e.status === 403);
     const has500 = networkErrors.some(e => e.status === 500);
     const ok = !has403 && !has500 && consoleErrors.length === 0;
-    log(`${r.role}:${route}`, ok, `403=${has403} 500=${has500} consoleErrors=${consoleErrors.length}`);
+    log(`${r.role}:${route}`, ok, `403=${has403} 500=${has500} consoleErrors=${consoleErrors.length} samples=${consoleErrors.slice(0,3).join(' | ')}`);
   }
 
   // Verify API calls return zero 403/500 for key endpoints

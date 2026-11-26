@@ -93,9 +93,9 @@ export function TrendChart({ data, label, color, height = 220, fillColor }: Tren
           </circle>
         ))}
         {/* X-axis labels */}
-        {data.length > 0 && [0, Math.floor(data.length / 2), data.length - 1].map(idx => (
+        {data.length > 0 && [0, Math.floor(data.length / 2), data.length - 1].map((idx, mapIdx) => (
           <text
-            key={idx}
+            key={`axis-label-${mapIdx}`}
             x={idx * stepX}
             y={h + 20}
             fontSize="10"

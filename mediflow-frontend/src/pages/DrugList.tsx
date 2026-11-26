@@ -257,7 +257,7 @@ export default function DrugList() {
       fixed: 'right' as const,
       width: 180,
       render: (_: any, record: Drug) => (
-        <Space direction="vertical" size={4}>
+        <Space orientation="vertical" size={4}>
           {canViewIngredients && (
             <Tooltip title="Formül Detayları">
               <Button

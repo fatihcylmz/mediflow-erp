@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
+using Volo.Abp.Users;
 using MediFlow.Inventories;
 using MediFlow.Pharmacies;
 using MediFlow.Orders;
@@ -25,6 +28,7 @@ namespace MediFlow.Shipments
         private readonly IRepository<OrderItem, Guid> _orderItemRepository;
         private readonly IRepository<StockBatch, Guid> _stockBatchRepository;
         private readonly IRepository<StockMovementLog, Guid> _stockMovementLogRepository;
+        private readonly IRepository<Pharmacy, Guid> _pharmacyRepository;
         private readonly IRepository<PharmacyStock, Guid> _pharmacyStockRepository;
         private readonly IRepository<ShipmentItem, Guid> _shipmentItemRepository;
         private readonly IRepository<Warehouse, Guid> _warehouseRepository;
@@ -34,6 +38,7 @@ namespace MediFlow.Shipments
             IRepository<OrderItem, Guid> orderItemRepository,
             IRepository<StockBatch, Guid> stockBatchRepository,
             IRepository<StockMovementLog, Guid> stockMovementLogRepository,
+            IRepository<Pharmacy, Guid> pharmacyRepository,
             IRepository<PharmacyStock, Guid> pharmacyStockRepository,
             IRepository<ShipmentItem, Guid> shipmentItemRepository,
             IRepository<Warehouse, Guid> warehouseRepository) : base(repository)
@@ -41,6 +46,7 @@ namespace MediFlow.Shipments
             _orderItemRepository = orderItemRepository;
             _stockBatchRepository = stockBatchRepository;
             _stockMovementLogRepository = stockMovementLogRepository;
+            _pharmacyRepository = pharmacyRepository;
             _pharmacyStockRepository = pharmacyStockRepository;
             _shipmentItemRepository = shipmentItemRepository;
             _warehouseRepository = warehouseRepository;
@@ -58,6 +64,44 @@ namespace MediFlow.Shipments
             }
 
             await base.DeleteAsync(id);
+        }
+
+        public override async Task<PagedResultDto<ShipmentDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+        {
+            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
+            var warehouseName = CurrentUser.FindClaim("WarehouseName")?.Value;
+
+            var query = await Repository.GetQueryableAsync();
+
+            // Eczacı rolü: yalnızca kendi eczanesine ait sevkiyatlar
+            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            {
+                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
+                if (pharmacy != null)
+                {
+                    query = query.Where(s => s.PharmacyId == pharmacy.Id);
+                }
+            }
+            // Depo rolü: yalnızca kendi deposuna ait sevkiyatlar
+            else if (role == "WarehouseAdmin" && !string.IsNullOrEmpty(warehouseName))
+            {
+                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
+                if (warehouse != null)
+                {
+                    query = query.Where(s => s.WarehouseId == warehouse.Id);
+                }
+            }
+
+            var total = await query.CountAsync();
+            var items = await query.Skip(input.SkipCount).Take(input.MaxResultCount).ToListAsync();
+            var dtos = ObjectMapper.Map<List<Shipment>, List<ShipmentDto>>(items);
+            var result = new List<ShipmentDto>();
+            foreach (var dto in dtos)
+            {
+                result.Add(await populateWarehouseName(dto));
+            }
+            return new PagedResultDto<ShipmentDto>(total, result);
         }
 
         // ÖNEMLİ: Sevkiyat doğrudan "Teslim Alındı" olarak oluşturulursa da otomatik

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Layout, Menu, Dropdown, Avatar, Space, Typography, Badge, Button } from 'antd';
 import type { MenuProps } from 'antd';
+type MenuItemType = NonNullable<MenuProps['items']>[number];
 import {
   DashboardOutlined, MedicineBoxOutlined, ShoppingCartOutlined, InboxOutlined,
   CarOutlined, FileTextOutlined, ExperimentOutlined, DollarOutlined,
@@ -25,7 +26,7 @@ const MENU_PERMISSIONS = {
   admin: ['dashboard', 'users', 'drugs', 'pricing', 'ingredients', 'prescriptions', 'orders', 'shipments', 'invoices', 'inventories', 'returns', 'sales', 'payments'],
   pharmacy: ['dashboard', 'orders', 'drugs', 'prescriptions', 'sales', 'payments', 'returns'],
   supplier: ['dashboard', 'orders', 'shipments', 'invoices', 'payments'],
-  warehouse: ['dashboard', 'warehouses', 'inventories', 'shipments', 'drugs'],
+  warehouse: ['dashboard', 'warehouses', 'inventories', 'shipments'],
 } as const;
 
 // Rol bazlı varsayılan yönlendirme
@@ -81,22 +82,22 @@ export default function MainLayout({ children }: MainLayoutProps) {
   };
 
   // İzin verilen menü öğeleri
-  const getVisibleMenuItems = () => {
-    const allItems: Record<string, React.ReactNode> = {
-      dashboard: <Menu.Item key="dashboard" icon={<DashboardOutlined />}>Genel Özet</Menu.Item>,
-      users: <Menu.Item key="users" icon={<TeamOutlined />}>Kullanıcı Yönetimi</Menu.Item>,
-      drugs: <Menu.Item key="drugs" icon={<MedicineBoxOutlined />}>İlaç Envanteri</Menu.Item>,
-      pricing: <Menu.Item key="pricing" icon={<DollarOutlined />}>İlaç Fiyatları</Menu.Item>,
-      ingredients: <Menu.Item key="ingredients" icon={<ExperimentOutlined />}>Etken Maddeler</Menu.Item>,
-      prescriptions: <Menu.Item key="prescriptions" icon={<FileProtectOutlined />}>Reçeteler</Menu.Item>,
-      orders: <Menu.Item key="orders" icon={<ShoppingCartOutlined />}>Siparişler</Menu.Item>,
-      shipments: <Menu.Item key="shipments" icon={<CarOutlined />}>Sevkiyatlar</Menu.Item>,
-      invoices: <Menu.Item key="invoices" icon={<FileTextOutlined />}>Faturalar</Menu.Item>,
-      inventories: <Menu.Item key="inventories" icon={<InboxOutlined />}>Envanter</Menu.Item>,
-      returns: <Menu.Item key="returns" icon={<RollbackOutlined />}>İadeler</Menu.Item>,
-      sales: <Menu.Item key="sales" icon={<TagOutlined />}>Satışlar (POS)</Menu.Item>,
-      payments: <Menu.Item key="payments" icon={<DollarOutlined />}>Ödemeler</Menu.Item>,
-      warehouses: <Menu.Item key="warehouses" icon={<DatabaseOutlined />}>Depo Yönetimi</Menu.Item>,
+  const getVisibleMenuItems = (): MenuItemType[] => {
+    const allItems: Record<string, MenuItemType> = {
+      dashboard: { key: 'dashboard', icon: <DashboardOutlined />, label: 'Genel Özet' },
+      users: { key: 'users', icon: <TeamOutlined />, label: 'Kullanıcı Yönetimi' },
+      drugs: { key: 'drugs', icon: <MedicineBoxOutlined />, label: 'İlaç Envanteri' },
+      pricing: { key: 'pricing', icon: <DollarOutlined />, label: 'İlaç Fiyatları' },
+      ingredients: { key: 'ingredients', icon: <ExperimentOutlined />, label: 'Etken Maddeler' },
+      prescriptions: { key: 'prescriptions', icon: <FileProtectOutlined />, label: 'Reçeteler' },
+      orders: { key: 'orders', icon: <ShoppingCartOutlined />, label: 'Siparişler' },
+      shipments: { key: 'shipments', icon: <CarOutlined />, label: 'Sevkiyatlar' },
+      invoices: { key: 'invoices', icon: <FileTextOutlined />, label: 'Faturalar' },
+      inventories: { key: 'inventories', icon: <InboxOutlined />, label: 'Envanter' },
+      returns: { key: 'returns', icon: <RollbackOutlined />, label: 'İadeler' },
+      sales: { key: 'sales', icon: <TagOutlined />, label: 'Satışlar (POS)' },
+      payments: { key: 'payments', icon: <DollarOutlined />, label: 'Ödemeler' },
+      warehouses: { key: 'warehouses', icon: <DatabaseOutlined />, label: 'Depo Yönetimi' },
     };
 
     return (allowedMenus as string[])
@@ -193,15 +194,14 @@ export default function MainLayout({ children }: MainLayoutProps) {
             onClick={({ key }) => {
               navigate(`/${currentRole}/${key}`);
             }}
+            items={getVisibleMenuItems()}
             style={{
               background: 'transparent',
               border: 'none',
               paddingLeft: 8,
               paddingRight: 8,
             }}
-          >
-            {getVisibleMenuItems()}
-          </Menu>
+          />
         </div>
 
         {/* Collapse Button */}

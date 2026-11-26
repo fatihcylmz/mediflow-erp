@@ -624,7 +624,7 @@ export default function OrderList() {
             title={selectedOrder ? `${selectedOrder.orderNumber} - Sipariş ve Stok Onay Yönetimi` : 'Sipariş Detayları'}
             open={isDetailDrawerVisible}
             onClose={() => setIsDetailDrawerVisible(false)}
-            width={880}
+            size={880}
             extra={
               orderItems.length > 0 && (
                 <Button

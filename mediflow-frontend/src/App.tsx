@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect } from 'react';
-import { ConfigProvider, Spin, Alert, Card, Table, Badge, Typography, Button, Select, Segmented, Row, Col } from 'antd';
+import { ConfigProvider as AntdConfigProvider, App as AntdApp, Spin, Alert, Card, Table, Badge, Typography, Button, Select, Segmented, Row, Col } from 'antd';
 import { LogoutOutlined, LoadingOutlined, MedicineBoxOutlined, ShoppingCartOutlined, FileTextOutlined, DollarOutlined, WarningOutlined, RollbackOutlined, LineChartOutlined, ClockCircleOutlined, BarChartOutlined } from '@ant-design/icons';
 const { Title, Text } = Typography;
 import { Routes, Route, Navigate, useParams } from 'react-router-dom';
@@ -165,6 +165,7 @@ function DashboardOzet() {
               {lowStockWarnings.length > 0 ? (
                 <Table
                   dataSource={lowStockWarnings.slice(0, 8)}
+                  rowKey="drugName"
                   columns={[
                     { title: 'İlaç', dataIndex: 'drugName', key: 'drugName' },
                     { title: 'Mevcut', dataIndex: 'currentStock', key: 'currentStock', align: 'center' },
@@ -197,6 +198,7 @@ function DashboardOzet() {
               {nearExpiryBatches.length > 0 ? (
                 <Table
                   dataSource={nearExpiryBatches}
+                  rowKey="lotNumber"
                   columns={[
                     { title: 'İlaç', dataIndex: 'drugName', key: 'drugName' },
                     { title: 'Parti No', dataIndex: 'lotNumber', key: 'lotNumber' },
@@ -656,7 +658,6 @@ function WarehousePages({ page }: PageProps) {
     case 'warehouses': return <WarehouseList />;
     case 'inventories': return <InventoryList />;
     case 'shipments': return <ShipmentList />;
-    case 'drugs': return <DrugList />;
     default: return <WarehouseDashboard />;
   }
 }
@@ -698,13 +699,13 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ConfigProvider theme={mediflowTheme}>
+    <AntdConfigProvider theme={mediflowTheme}><AntdApp>
       <Routes>
         <Route path="/" element={<AppContent />} />
         <Route path="/:role" element={<AppContent />} />
         <Route path="/:role/:page" element={<AppContent />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </ConfigProvider>
+    </AntdApp></AntdConfigProvider>
   );
 }

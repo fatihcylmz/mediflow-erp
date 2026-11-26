@@ -137,7 +137,13 @@ public class PermissionDataSeedContributor : IDataSeedContributor, ITransientDep
             MediFlowPermissions.Payments,
             MediFlowPermissions.PaymentsView,
             MediFlowPermissions.PaymentsCreate,
-            MediFlowPermissions.PaymentsEdit
+            MediFlowPermissions.PaymentsEdit,
+
+            // Tek kurum kilidi: Eczancı sadece kendi eczanesine ait müşteri ve sevkiyat verilerini görebilir
+            MediFlowPermissions.Customers,
+            MediFlowPermissions.CustomersCreate,
+            MediFlowPermissions.Shipments,
+            MediFlowPermissions.ShipmentsView,
         };
     }
 

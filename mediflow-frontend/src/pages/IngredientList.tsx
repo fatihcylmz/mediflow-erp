@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, Select, Space, Popconfirm, Tag, Row, Col, Avatar, Tooltip, Divider, Empty, InputNumber } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, Select, Space, Popconfirm, Tag, Row, Col, Avatar, Tooltip, Divider, Empty, InputNumber } from 'antd';
+import { App } from 'antd';
 import {
   ExperimentOutlined, PlusOutlined, EditOutlined, DeleteOutlined,
   ReloadOutlined, SearchOutlined
@@ -20,6 +21,7 @@ export default function IngredientList() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [searchText, setSearchText] = useState('');
+  const { message } = App.useApp();
 
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
   const [form] = Form.useForm();

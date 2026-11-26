@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Select, DatePicker, Space, Popconfirm, InputNumber, Switch, Tag, Row, Col, Empty } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Select, DatePicker, Space, Popconfirm, InputNumber, Switch, Tag, Row, Col, Empty } from 'antd';
+import { App } from 'antd';
 import { DollarOutlined, PlusOutlined, EditOutlined, DeleteOutlined, BarChartOutlined, PercentageOutlined, CalendarOutlined, ReloadOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
@@ -28,6 +29,7 @@ export default function DrugPriceHistoryList() {
   const [priceHistories, setPriceHistories] = useState<DrugPriceHistory[]>([]);
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const { message } = App.useApp();
 
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
   const [form] = Form.useForm();
@@ -60,7 +62,7 @@ export default function DrugPriceHistoryList() {
   const showAddModal = () => {
     setEditingId(null);
     form.resetFields();
-    form.setFieldsValue({ 
+    form.setFieldsValue({
       validFrom: dayjs(),
       isCoveredByStateInsurance: false,
       stateCoveragePercentage: 0,
@@ -124,27 +126,27 @@ export default function DrugPriceHistoryList() {
         return <Text strong>{drug ? drug.name : 'Bilinmeyen İlaç'}</Text>;
       }
     },
-    { 
-      title: 'Fiyat', 
-      dataIndex: 'price', 
+    {
+      title: 'Fiyat',
+      dataIndex: 'price',
       key: 'price',
       render: (price: number) => <Text strong>{new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(price)}</Text>
     },
-    { 
-      title: 'KDV Oranı', 
-      dataIndex: 'taxRate', 
+    {
+      title: 'KDV Oranı',
+      dataIndex: 'taxRate',
       key: 'taxRate',
       render: (rate: number) => <Text>%{rate}</Text>
     },
-    { 
-      title: 'Geçerlilik Başlangıcı', 
-      dataIndex: 'validFrom', 
+    {
+      title: 'Geçerlilik Başlangıcı',
+      dataIndex: 'validFrom',
       key: 'validFrom',
       render: (date: string) => date ? new Date(date).toLocaleDateString('tr-TR') : '-'
     },
-    { 
-      title: 'Geçerlilik Bitişi', 
-      dataIndex: 'validTo', 
+    {
+      title: 'Geçerlilik Bitişi',
+      dataIndex: 'validTo',
       key: 'validTo',
       render: (date: string) => date ? new Date(date).toLocaleDateString('tr-TR') : <Tag color="green">Güncel</Tag>
     },
@@ -152,8 +154,8 @@ export default function DrugPriceHistoryList() {
       title: 'SGK Kapsamı',
       key: 'stateCoverage',
       render: (_: any, record: DrugPriceHistory) => {
-        return record.isCoveredByStateInsurance 
-          ? <Tag color="blue">SGK Karşılıyor (%{record.stateCoveragePercentage})</Tag> 
+        return record.isCoveredByStateInsurance
+          ? <Tag color="blue">SGK Karşılıyor (%{record.stateCoveragePercentage})</Tag>
           : <Tag color="default">Karşılamıyor</Tag>;
       }
     },
@@ -217,7 +219,7 @@ export default function DrugPriceHistoryList() {
         width={700}
       >
         <Form form={form} layout="vertical" onFinish={handleSave}>
-          
+
           <Form.Item name="drugId" label="İlaç Seçimi" rules={[{ required: true, message: 'İlaç seçimi zorunludur' }]}>
             <Select placeholder="İlaç ara ve seç" showSearch optionFilterProp="children">
               {drugs.map(d => <Select.Option key={d.id} value={d.id}>{d.name}</Select.Option>)}
@@ -229,7 +231,7 @@ export default function DrugPriceHistoryList() {
                {/* DbContext kısıtlaması: decimal(18,2) -> step 0.01 */}
               <InputNumber style={{ width: '100%' }} min={0} step={0.01} suffix="₺" />
             </Form.Item>
-            
+
             <Form.Item name="taxRate" label="KDV Oranı (%)" rules={[{ required: true }]} style={{ flex: 1 }}>
                {/* DbContext kısıtlaması: decimal(5,2) -> step 0.01 */}
               <InputNumber style={{ width: '100%' }} min={0} max={100} step={0.01} suffix="%" />
@@ -252,7 +254,7 @@ export default function DrugPriceHistoryList() {
                 <Form.Item name="isCoveredByStateInsurance" label="SGK Karşılıyor mu?" valuePropName="checked" style={{ marginBottom: 0 }}>
                   <Switch checkedChildren="Evet" unCheckedChildren="Hayır" onChange={(checked) => setIsCovered(checked)} />
                 </Form.Item>
-                
+
                 {isCovered && (
                   <Form.Item name="stateCoveragePercentage" label="SGK Karşılama Oranı (%)" rules={[{ required: true }]} style={{ marginBottom: 0, flex: 1 }}>
                     {/* DbContext kısıtlaması: decimal(5,2) -> step 0.01 */}

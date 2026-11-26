@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Popconfirm, Tag, DatePicker, Row, Col, Drawer, Empty, Tooltip } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Popconfirm, Tag, DatePicker, Row, Col, Drawer, Empty, Tooltip } from 'antd';
+import { App } from 'antd';
 import { InboxOutlined, PlusOutlined, EditOutlined, DeleteOutlined, HistoryOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
@@ -24,11 +25,11 @@ interface StockBatch {
 interface StockMovementLog {
   id: string;
   stockBatchId: string;
-  movementType: number; 
+  movementType: number;
   quantityChange: number;
   referenceId: string | null;
   description: string;
-  creationTime: string; 
+  creationTime: string;
 }
 
 interface Drug { id: string; name: string; }
@@ -50,6 +51,7 @@ export default function InventoryList() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const { message } = App.useApp();
 
   const role = localStorage.getItem('role') || '';
   const isPharmacyOrSales = role === 'pharmacy' || role === 'sales';
@@ -170,7 +172,7 @@ export default function InventoryList() {
 
   // --- İLAÇ BAZLI ÖZET HESAPLAMA (Seçilen depoya göre filtreleyerek) ---
   const getGroupedDrugSummaries = (): DrugSummary[] => {
-    const filteredBatches = selectedWarehouseFilter 
+    const filteredBatches = selectedWarehouseFilter
       ? stockBatches.filter(b => b.warehouseId === selectedWarehouseFilter)
       : stockBatches;
 
@@ -202,29 +204,29 @@ export default function InventoryList() {
   const summaryData = getGroupedDrugSummaries();
 
   const summaryColumns = [
-    { 
-      title: 'İlaç Adı', 
-      dataIndex: 'drugName', 
-      key: 'drugName', 
-      render: (text: string) => <Text strong style={{ fontSize: '15px' }}>{text}</Text> 
+    {
+      title: 'İlaç Adı',
+      dataIndex: 'drugName',
+      key: 'drugName',
+      render: (text: string) => <Text strong style={{ fontSize: '15px' }}>{text}</Text>
     },
-    { 
-      title: 'Toplam Fiziki Stok', 
-      key: 'totalQuantity', 
+    {
+      title: 'Toplam Fiziki Stok',
+      key: 'totalQuantity',
       render: (_: any, record: DrugSummary) => <Tag color="blue" style={{ fontSize: '14px', padding: '4px 8px' }}>{record.totalQuantity} Kutu</Tag>
     },
-    { 
-      title: 'Toplam Serbest Stok', 
-      key: 'totalAvailable', 
+    {
+      title: 'Toplam Serbest Stok',
+      key: 'totalAvailable',
       render: (_: any, record: DrugSummary) => <Tag color="green" style={{ fontSize: '14px', padding: '4px 8px' }}>{record.totalAvailable} Kutu</Tag>
     },
     {
       title: 'Lot / Detay İşlemleri',
       key: 'action',
       render: (_: any, record: DrugSummary) => (
-        <Button 
-          type="primary" 
-          icon={<EyeOutlined />} 
+        <Button
+          type="primary"
+          icon={<EyeOutlined />}
           onClick={() => {
             setSelectedDrugSummary(record);
             setIsDetailDrawerVisible(true);
@@ -330,7 +332,7 @@ export default function InventoryList() {
               </Form.Item>
             </Col>
           </Row>
-          
+
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="expirationDate" label="SKT (Son Kullanma Tarihi)" rules={[{ required: true }]}>
@@ -363,44 +365,44 @@ export default function InventoryList() {
       <Drawer
         title={selectedDrugSummary ? `${selectedDrugSummary.drugName} - Lot, SKT ve Tedarikçi Detayları` : 'Detaylar'}
         placement="right"
-        width={850}
+        size={850}
         onClose={() => setIsDetailDrawerVisible(false)}
         open={isDetailDrawerVisible}
       >
-        <Table 
-          dataSource={selectedDrugSummary?.batches || []} 
-          rowKey="id" 
+        <Table
+          dataSource={selectedDrugSummary?.batches || []}
+          rowKey="id"
           pagination={false}
           bordered
           columns={[
             { title: 'Lot No', dataIndex: 'lotNumber', key: 'lotNumber', render: (t) => <Text strong>{t}</Text> },
-            { 
-              title: 'Tedarikçi Firma', 
+            {
+              title: 'Tedarikçi Firma',
               key: 'supplier',
               render: (_, record) => {
                 const sup = suppliers.find(s => s.id === record.supplierId);
                 return sup ? <Tag color="purple">{sup.name}</Tag> : <Text type="secondary">Belirtilmemiş</Text>;
               }
             },
-            { 
-              title: 'Bulunduğu Depo', 
+            {
+              title: 'Bulunduğu Depo',
               key: 'warehouse',
               render: (_, record) => {
                 const wh = warehouses.find(w => w.id === record.warehouseId);
                 return wh ? wh.name : '-';
               }
             },
-            { 
-              title: 'SKT', 
-              dataIndex: 'expirationDate', 
+            {
+              title: 'SKT',
+              dataIndex: 'expirationDate',
               key: 'expirationDate',
               render: (date) => {
                 const isExpired = new Date(date) < new Date();
                 return <Text type={isExpired ? "danger" : undefined}>{new Date(date).toLocaleDateString('tr-TR')}</Text>;
               }
             },
-            { 
-              title: 'Miktar', 
+            {
+              title: 'Miktar',
               key: 'qty',
               render: (_, record) => <Text strong>{record.quantity} Kutu</Text>
             },
@@ -425,7 +427,7 @@ export default function InventoryList() {
       <Drawer
         title="Lot Hareket Geçmişi (Giriş/Çıkış Logları)"
         placement="right"
-        width={600}
+        size={600}
         onClose={() => setIsLogDrawerVisible(false)}
         open={isLogDrawerVisible}
       >

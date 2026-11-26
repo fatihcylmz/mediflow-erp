@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Transactions;
 using System.Threading.Tasks;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Application.Dtos;
@@ -10,6 +11,7 @@ using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
+using Volo.Abp.Users;
 using MediFlow.Inventories;
 using MediFlow.Warehouses;
 using MediFlow.Pharmacies;
@@ -90,6 +92,44 @@ namespace MediFlow.Orders
 
             scope.Complete();
             return await populateNames(ObjectMapper.Map<Order, OrderDto>(order));
+        }
+
+        public override async Task<PagedResultDto<OrderDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+        {
+            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
+            var warehouseName = CurrentUser.FindClaim("WarehouseName")?.Value;
+
+            var query = await Repository.GetQueryableAsync();
+
+            // Eczacı rolü: yalnızca kendi eczanesine ait siparişler
+            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            {
+                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
+                if (pharmacy != null)
+                {
+                    query = query.Where(o => o.PharmacyId == pharmacy.Id);
+                }
+            }
+            // Depo rolü: yalnızca kendi deposuna ait siparişler
+            else if (role == "WarehouseAdmin" && !string.IsNullOrEmpty(warehouseName))
+            {
+                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
+                if (warehouse != null)
+                {
+                    query = query.Where(o => o.WarehouseId == warehouse.Id);
+                }
+            }
+
+            var total = await query.CountAsync();
+            var items = await query.Skip(input.SkipCount).Take(input.MaxResultCount).ToListAsync();
+            var dtos = ObjectMapper.Map<List<Order>, List<OrderDto>>(items);
+            var result = new List<OrderDto>();
+            foreach (var dto in dtos)
+            {
+                result.Add(await populateNames(dto));
+            }
+            return new PagedResultDto<OrderDto>(total, result);
         }
 
         /// <summary>

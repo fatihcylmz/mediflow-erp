@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import {
-  Form, Input, Button, Typography, message, Card, Space, Alert,
+  Form, Input, Button, Typography, Card, Space, Alert,
 } from 'antd';
+import { App } from 'antd';
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import api from '../services/api';
 import { useNavigate } from 'react-router-dom';
@@ -26,6 +27,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
   const navigate = useNavigate();
+  const { message } = App.useApp();
 
   const handleLogin = async (values: any) => {
     setLoading(true);

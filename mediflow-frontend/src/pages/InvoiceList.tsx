@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, InputNumber, Select, DatePicker, Tag, Space, Popconfirm, Divider, Row, Col, Avatar, Tooltip, Badge } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, DatePicker, Tag, Space, Popconfirm, Divider, Row, Col, Avatar, Tooltip, Badge } from 'antd';
+import { App } from 'antd';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, PrinterOutlined,
   ClockCircleOutlined, CheckCircleOutlined, CloseCircleOutlined,
@@ -43,6 +44,7 @@ export default function InvoiceList() {
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const { message } = App.useApp();
 
   // Form Modal State
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
@@ -242,7 +244,7 @@ export default function InvoiceList() {
       fixed: 'right' as const,
       width: 180,
       render: (_: any, record: Invoice) => (
-        <Space direction="vertical" size={4} style={{ width: '100%' }}>
+        <Space orientation="vertical" size={4} style={{ width: '100%' }}>
           <Tooltip title="PDF Görüntüle / İndir">
             <Button
               type="primary"

@@ -86,8 +86,24 @@ export default function WarehouseDashboard() {
 
       {/* Başlık */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-sm p-5">
-        <h2 style={{ color: '#0F172A', fontWeight: 700, margin: 0, fontSize: 20 }}>Depo Dashboard</h2>
-        <p style={{ color: '#64748B', margin: '4px 0 0', fontSize: 13 }}>Stok, sevkiyat ve raf yönetimi</p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 style={{ color: '#0F172A', fontWeight: 700, margin: 0, fontSize: 20 }}>Depo Dashboard</h2>
+            <p style={{ color: '#64748B', margin: '4px 0 0', fontSize: 13 }}>Stok, sevkiyat ve raf yönetimi</p>
+          </div>
+          <Badge
+            status="processing"
+            text={
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <DatabaseOutlined style={{ fontSize: 14, color: '#0F172A' }} />
+                <span style={{ fontWeight: 700, color: '#0F172A', fontSize: 13 }}>Kilitli Depo: Ana Lojistik Dağıtım Merkezi</span>
+              </div>
+            }
+          />
+        </div>
+        <p style={{ color: '#64748B', margin: '4px 0 0', fontSize: 12 }}>
+          Bu panel yalnızca kendi deponuzdaki (Ana Lojistik Dağıtım Merkezi) verileri gösterir. Depo seçimi devre dışı bırakılmıştır.
+        </p>
       </div>
 
       {/* KPI Kartları */}

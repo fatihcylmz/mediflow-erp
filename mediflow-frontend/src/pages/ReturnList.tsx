@@ -103,12 +103,12 @@ export default function ReturnList() {
     try {
       setLoading(true);
       const [returnRes, pharmRes, invRes, shipRes, drugRes, itemRes] = await Promise.all([
-        api.get('/api/app/return'),
-        api.get('/api/app/pharmacy'),
-        api.get('/api/app/invoice'),
-        api.get('/api/app/shipment'),
-        api.get('/api/app/drug'),
-        api.get('/api/app/return-item')
+        api.get('/api/app/return').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/pharmacy').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/invoice').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/shipment').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/drug').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/return-item').catch(() => ({ data: { items: [] } })),
       ]);
 
       const returnList: ReturnData[] = returnRes.data.items || [];
