@@ -140,6 +140,13 @@ public class SaleAppService : CrudAppService<
             {
                 // Fiyat validasyonu
                 var batch = await _stockBatchRepository.GetAsync(itemInput.StockBatchId);
+
+                // SKT geçmiş partiden çıkış yapılamaz
+                if (batch.ExpirationDate < DateTime.UtcNow)
+                {
+                    throw new UserFriendlyException("Son kullanma tarihi geçmiş partiden çıkış yapılamaz.");
+                }
+
                 var validationResult = await _priceValidationService.ValidatePriceAsync(
                     batch.DrugId,
                     input.SaleDate,

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Popconfirm, Tag, DatePicker, Row, Col, Drawer, Empty, Tooltip } from 'antd';
 import { App } from 'antd';
-import { InboxOutlined, PlusOutlined, EditOutlined, DeleteOutlined, HistoryOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { InboxOutlined, PlusOutlined, EditOutlined, DeleteOutlined, HistoryOutlined, EyeOutlined, ReloadOutlined, SearchOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
+import { getExpiryStatus } from '../utils/expiry';
 
 const { Title, Text } = Typography;
 
@@ -203,6 +204,14 @@ export default function InventoryList() {
 
   const summaryData = getGroupedDrugSummaries();
 
+  // MİAD RİSK ÖZETİ SAYAÇLARI (seçilen depoya göre filtrelenmiş partiler)
+  const allFilteredBatches = selectedWarehouseFilter
+    ? stockBatches.filter(b => b.warehouseId === selectedWarehouseFilter)
+    : stockBatches;
+  const expiredCount = allFilteredBatches.filter(b => getExpiryStatus(b.expirationDate).expired).length;
+  const kritik30Count = allFilteredBatches.filter(b => getExpiryStatus(b.expirationDate).label === '30 Gün Kritik').length;
+  const yaklasan90Count = allFilteredBatches.filter(b => getExpiryStatus(b.expirationDate).label === '90 Gün Yaklaşan').length;
+
   const summaryColumns = [
     {
       title: 'İlaç Adı',
@@ -219,6 +228,27 @@ export default function InventoryList() {
       title: 'Toplam Serbest Stok',
       key: 'totalAvailable',
       render: (_: any, record: DrugSummary) => <Tag color="green" style={{ fontSize: '14px', padding: '4px 8px' }}>{record.totalAvailable} Kutu</Tag>
+    },
+    {
+      title: 'SKT Durumu',
+      key: 'expirySummary',
+      render: (_: any, record: DrugSummary) => {
+        const statuses = record.batches.map(b => getExpiryStatus(b.expirationDate));
+        const hasExpired = statuses.some(s => s.expired);
+        const hasCritical30 = statuses.some(s => s.label === '30 Gün Kritik');
+        const hasNear90 = statuses.some(s => s.label === '90 Gün Yaklaşan');
+        if (hasExpired) {
+          const expiredQty = record.batches.filter(b => getExpiryStatus(b.expirationDate).expired).length;
+          return <Tag color="red" icon={<ClockCircleOutlined />}>{expiredQty} Parti Miadı Dolmuş</Tag>;
+        }
+        if (hasCritical30) {
+          return <Tag color="orange" icon={<ClockCircleOutlined />}>Kritik: 30 GÜN İçi</Tag>;
+        }
+        if (hasNear90) {
+          return <Tag color="blue">90 GÜN Yaklaşan</Tag>;
+        }
+        return <Tag color="green">SKT Uygun</Tag>;
+      }
     },
     {
       title: 'Lot / Detay İşlemleri',
@@ -286,6 +316,31 @@ export default function InventoryList() {
             Sadece kendi eczanenizin stoklarını görüntülüyorsunuz
           </Tag>
         )}
+
+        {/* MİAD RİSK ÖZETİ (SKT bazlı) */}
+        <Row gutter={[16, 16]} className="mb-6">
+          <Col xs={24} sm={12} lg={6}>
+            <Card size="small" style={{ borderRadius: 10, border: '1px solid #FEE2E2', background: '#FFF1F2' }}>
+              <div className="text-xs text-red-600 font-semibold uppercase tracking-wider mb-1">Miadı Dolan</div>
+              <div className="text-2xl font-bold text-red-700">{expiredCount}</div>
+              <div className="text-xs text-red-500 mt-1">SKT geçmiş parti sayısı</div>
+            </Card>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <Card size="small" style={{ borderRadius: 10, border: '1px solid #FEF3C7', background: '#FFF7ED' }}>
+              <div className="text-xs text-orange-600 font-semibold uppercase tracking-wider mb-1">30 Gün Kritik</div>
+              <div className="text-2xl font-bold text-orange-700">{kritik30Count}</div>
+              <div className="text-xs text-orange-500 mt-1">0-30 gün kalan parti</div>
+            </Card>
+          </Col>
+          <Col xs={24} sm={12} lg={6}>
+            <Card size="small" style={{ borderRadius: 10, border: '1px solid #DBEAFE', background: '#EFF6FF' }}>
+              <div className="text-xs text-blue-600 font-semibold uppercase tracking-wider mb-1">90 Gün Yaklaşan</div>
+              <div className="text-2xl font-bold text-blue-700">{yaklasan90Count}</div>
+              <div className="text-xs text-blue-500 mt-1">31-90 gün kalan parti</div>
+            </Card>
+          </Col>
+        </Row>
 
         <Table
           dataSource={summaryData}
@@ -401,8 +456,31 @@ export default function InventoryList() {
               dataIndex: 'expirationDate',
               key: 'expirationDate',
               render: (date) => {
-                const isExpired = new Date(date) < new Date();
-                return <Text type={isExpired ? "danger" : undefined}>{new Date(date).toLocaleDateString('tr-TR')}</Text>;
+                const status = getExpiryStatus(date);
+                const isExpired = status.expired;
+                return (
+                  <Space size={6}>
+                    <Text type={isExpired ? "danger" : undefined}>{date ? new Date(date).toLocaleDateString('tr-TR') : '-'}</Text>
+                    <Tag color={status.color as any} style={{ marginInlineEnd: 0 }}>
+                      {status.expired ? `${Math.abs(status.gun || 0)} Gün Önce` : `${status.gun} Gün Kaldı`}
+                    </Tag>
+                  </Space>
+                );
+              }
+            },
+            {
+              title: 'SKT Durumu',
+              key: 'expiryStatus',
+              render: (_: any, record: StockBatch) => {
+                const status = getExpiryStatus(record.expirationDate);
+                const tagColorMap: Record<string, string> = {
+                  success: 'green',
+                  warning: 'orange',
+                  error: 'red',
+                  processing: 'blue',
+                  default: 'default'
+                };
+                return <Tag color={tagColorMap[status.color] || 'default'}>{status.label}</Tag>;
               }
             },
             {

@@ -28,6 +28,13 @@ public class StockBatchController : AbpController
         return _stockBatchAppService.GetListAsync(input);
     }
 
+    [HttpGet("expiry-status")]
+    [Authorize(MediFlowPermissions.InventoryView)]
+    public Task<StockBatchesWithExpiryResult> GetStockBatchesWithExpiryStatusAsync()
+    {
+        return _stockBatchAppService.GetStockBatchesWithExpiryStatusAsync();
+    }
+
     [HttpGet("{id}")]
     [Authorize(MediFlowPermissions.InventoryView)]
     public Task<StockBatchDto> GetAsync(Guid id)

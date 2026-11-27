@@ -4,6 +4,7 @@ import { TruckOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
+import { getExpiryStatus } from '../utils/expiry';
 
 const { Title, Text } = Typography;
 
@@ -35,6 +36,8 @@ interface OrderItem {
   approvedQuantity: number;
 }
 
+interface StockBatch { id: string; lotNumber: string; drugId: string; expirationDate: string; }
+
 interface Pharmacy { id: string; name: string; }
 interface Order { id: string; orderNumber: string; pharmacyId: string; warehouseId?: string; warehouseName?: string; status: number; }
 interface Drug { id: string; name: string; }
@@ -49,6 +52,7 @@ export default function ShipmentList() {
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [stockBatches, setStockBatches] = useState<StockBatch[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   const [isFormModalVisible, setIsFormModalVisible] = useState<boolean>(false);
@@ -67,13 +71,14 @@ export default function ShipmentList() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [shipRes, pharmRes, orderRes, drugRes, itemRes, warehouseRes] = await Promise.all([
+      const [shipRes, pharmRes, orderRes, drugRes, itemRes, warehouseRes, batchRes] = await Promise.all([
         api.get('/api/app/shipment'),
         api.get('/api/app/pharmacy').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/order').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/drug').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/order-item').catch(() => ({ data: { items: [] } })),
-        api.get('/api/app/warehouse').catch(() => ({ data: { items: [] } }))
+        api.get('/api/app/warehouse').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/stock-batch').catch(() => ({ data: { items: [] } }))
       ]);
       setShipments(shipRes.data.items || []);
       setPharmacies(pharmRes.data.items || []);
@@ -81,6 +86,7 @@ export default function ShipmentList() {
       setDrugs(drugRes.data.items || []);
       setOrderItems(itemRes.data.items || []);
       setWarehouses(warehouseRes.data.items || []);
+      setStockBatches(batchRes.data.items || []);
     } catch (error: any) {
       const errorMsg = error.response?.data?.error?.message || 'Sevkiyat verileri yüklenemedi.';
       message.error(errorMsg);
@@ -323,6 +329,27 @@ export default function ShipmentList() {
       }
     },
     {
+      title: 'Parti / SKT',
+      key: 'stockBatch',
+      render: (_: any, record: any) => {
+        const batch = stockBatches.find(b => b.id === record.stockBatchId);
+        if (!batch) return <Text type="secondary">Parti atanmamış</Text>;
+        const status = getExpiryStatus(batch.expirationDate);
+        const fefoRecommended = batch.id === fefoShipmentBatches.find(b => {
+          const exp = b.expirationDate ? dayjs(b.expirationDate).startOf('day') : null;
+          return !!exp && !exp.isBefore(shipmentNow);
+        })?.id;
+        return (
+          <Space size={4}>
+            <Text strong style={{ marginRight: 6 }}>{batch.lotNumber}</Text>
+            <Tag color={status.color as any} style={{ fontSize: 11 }}>
+              {fefoRecommended ? 'FEFO Önerilen · ' : ''}{status.label}
+            </Tag>
+          </Space>
+        );
+      }
+    },
+    {
       title: 'Gönderilen / Onaylanan Miktar',
       key: 'quantity',
       render: (_: any, record: any) => <Text strong>{record.approvedQuantity || record.quantity || 0} Kutu</Text>
@@ -362,6 +389,19 @@ export default function ShipmentList() {
       </Col>
     </Row>
   );
+
+  // FEFO: sevkiyat kalemlerinde parti sıralaması ve SKT uyarısı
+  const shipmentNow = dayjs().startOf('day');
+  const fefoShipmentBatches = [...stockBatches].sort((a, b) => {
+    const aExp = a.expirationDate ? dayjs(a.expirationDate).startOf('day') : null;
+    const bExp = b.expirationDate ? dayjs(b.expirationDate).startOf('day') : null;
+    const aValid = !!aExp && !aExp.isBefore(shipmentNow);
+    const bValid = !!bExp && !bExp.isBefore(shipmentNow);
+    if (aValid && !bValid) return -1;
+    if (!aValid && bValid) return 1;
+    if (!aValid && !bValid) return 0;
+    return aExp!.diff(bExp);
+  });
 
   return (
     <div style={{ padding: '24px', height: '100%' }}>

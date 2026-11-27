@@ -187,6 +187,13 @@ namespace MediFlow.Shipments
                 if (item.StockBatchId.HasValue)
                 {
                     var reservedBatch = await _stockBatchRepository.GetAsync(item.StockBatchId.Value);
+
+                    // SKT geçmiş partiden çıkış yapılamaz
+                    if (reservedBatch.ExpirationDate < DateTime.UtcNow)
+                    {
+                        throw new UserFriendlyException("Son kullanma tarihi geçmiş partiden çıkış yapılamaz.");
+                    }
+
                     remainingQuantity = await ProcessBatchDeductionAsync(reservedBatch, remainingQuantity, shipment, item.DrugId);
                 }
 
@@ -195,7 +202,7 @@ namespace MediFlow.Shipments
                 {
                     var availableBatchesQuery = await _stockBatchRepository.GetQueryableAsync();
                     var availableBatches = availableBatchesQuery
-                        .Where(x => x.DrugId == item.DrugId && x.Quantity > 0)
+                        .Where(x => x.DrugId == item.DrugId && x.Quantity > 0 && x.ExpirationDate >= DateTime.UtcNow)
                         .OrderBy(x => x.ExpirationDate)
                         .ToList();
 

@@ -4,6 +4,7 @@ import { ShoppingCartOutlined, PlusOutlined, EditOutlined, DeleteOutlined, Unord
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
+import { getExpiryStatus } from '../utils/expiry';
 
 const { Title, Text } = Typography;
 
@@ -38,7 +39,7 @@ interface SaleItem {
 interface Pharmacy { id: string; name: string; }
 interface Customer { id: string; firstName: string; lastName: string; identityNumber: string; }
 interface Prescription { id: string; ePrescriptionNumber: string; }
-interface StockBatch { id: string; lotNumber: string; drugId: string; }
+interface StockBatch { id: string; lotNumber: string; drugId: string; expirationDate: string; }
 interface Drug { id: string; name: string; }
 
 export default function SaleList() {
@@ -331,6 +332,22 @@ export default function SaleList() {
     }
   ];
 
+  const now = dayjs().startOf('day');
+  const fefoBatches = [...stockBatches].sort((a, b) => {
+    const aExp = a.expirationDate ? dayjs(a.expirationDate).startOf('day') : null;
+    const bExp = b.expirationDate ? dayjs(b.expirationDate).startOf('day') : null;
+    const aValid = !!aExp && !aExp.isBefore(now);
+    const bValid = !!bExp && !bExp.isBefore(now);
+    if (aValid && !bValid) return -1;
+    if (!aValid && bValid) return 1;
+    if (!aValid && !bValid) return 0;
+    return aExp!.diff(bExp);
+  });
+  const fefoRecommendedId = fefoBatches.find(b => {
+    const exp = b.expirationDate ? dayjs(b.expirationDate).startOf('day') : null;
+    return !!exp && !exp.isBefore(now);
+  })?.id;
+
   return (
     <div className="p-6 space-y-5">
       {/* Page Header */}
@@ -449,9 +466,16 @@ export default function SaleList() {
           <Form form={itemForm} layout="inline" onFinish={handleAddItem}>
             <Form.Item name="stockBatchId" rules={[{ required: true, message: 'Lot Seçin' }]}>
               <Select placeholder="Satılan Lot (İlaç) Seç" style={{ width: 300 }} showSearch optionFilterProp="children">
-                {stockBatches.map(b => {
-                   const d = drugs.find(drug => drug.id === b.drugId);
-                   return <Select.Option key={b.id} value={b.id}>{b.lotNumber} ({d ? d.name : ''})</Select.Option>
+                {fefoBatches.map(b => {
+                  const d = drugs.find(drug => drug.id === b.drugId);
+                  const status = getExpiryStatus(b.expirationDate);
+                  const disabled = status.expired;
+                  const label = b.id === fefoRecommendedId ? `${b.lotNumber} (${d ? d.name : ''}) - (FEFO Önerilen)` : `${b.lotNumber} (${d ? d.name : ''})`;
+                  return (
+                    <Select.Option key={b.id} value={b.id} disabled={disabled}>
+                      {disabled ? <del>{label}</del> : label}
+                    </Select.Option>
+                  );
                 })}
               </Select>
             </Form.Item>
@@ -468,12 +492,12 @@ export default function SaleList() {
           </Form>
         </Card>
         
-        <Table 
-          dataSource={saleItems} 
-          columns={itemColumns} 
-          rowKey="id" 
-          pagination={false} 
-          size="small" 
+        <Table
+          dataSource={saleItems}
+          columns={itemColumns}
+          rowKey="id"
+          pagination={false}
+          size="small"
           loading={loadingItems}
           bordered
         />

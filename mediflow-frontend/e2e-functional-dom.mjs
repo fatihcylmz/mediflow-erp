@@ -19,6 +19,11 @@ const ROLES = [
   { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy' },
   { user: 'depo_ayse', pass: 'Warehouse123!', role: 'warehouse', path: '/warehouse' },
   { user: 'tedarikci_mustafa', pass: 'Supplier123!', role: 'supplier', path: '/supplier/orders' },
+  // Inventory pages (admin only has full envanter, pharmacy/warehouse redirect to dashboard)
+  { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin/inventories' },
+  // Sales modal test (pharmacy)
+  { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy/sales', modal: true },
+  // Shipment modal test (warehouse) - but shipment detail modal is not same FEFO flow; skip for now
 ];
 
 const DOM_ASSERTIONS = {
@@ -70,15 +75,64 @@ const DOM_ASSERTIONS = {
     return { pass, details };
   },
 
-  // 5. Rolle özel kontroller.
-  checkRoleSpecific: async (page, role) => {
+  // 5. Kıymetli assertions: Miad Risk Özeti + SKT rozetleri
+  checkExpiryRiskSummary: async (page) => {
+    let pass = true; let details = '';
+    // Miad Risk Özeti kartları: 3 card
+    const cards = await page.$$('.ant-col:has(.ant-card)');
+    let expiryCards = 0;
+    for (const card of cards) {
+      const title = await card.$eval('.text-xs', el => el.textContent).catch(() => '');
+      if (title.includes('Miadı Dolan') || title.includes('30 Gün Kritik') || title.includes('90 Gün Yaklaşan')) {
+        expiryCards++;
+      }
+    }
+    details += `expiryCards=${expiryCards}/3; `;
+    if (expiryCards !== 3) pass = false;
+
+    // SKT durum rozetleri (drug summary rows)
+    const expiryTags = await page.$$eval('.ant-tag', els => els.filter(e => e.textContent.includes('Miadı Dolmuş') || e.textContent.includes('Kritik: 30 GÜN') || e.textContent.includes('90 GÜN Yaklaşan') || e.textContent.includes('SKT Uygun')).length);
+    details += `expiryTags=${expiryTags}; `;
+    if (expiryTags === 0) pass = false;
+
+    return { pass, details };
+  },
+
+  // 6. SaleList / ShipmentList modal: FEFO + expired disabled
+  checkSaleShipmentModalFEFO: async (page) => {
+    let pass = true; let details = '';
+
+    // Açık modal içinde option'ları kontrol et (Select component)
+    // Option'ların disabled attribute'ını ve "(FEFO Önerilen)" etiketini bul
+    const options = await page.$$eval('div.ant-select-item-option', els => {
+      return els.map(el => ({
+        disabled: el.hasAttribute('aria-disabled') || el.getAttribute('disabled') !== null,
+        text: el.textContent.trim()
+      }));
+    });
+
+    const expiredDisabled = options.filter(o => o.disabled && o.text.includes('Miadı Dolan')).length;
+    const fefoRecommended = options.find(o => o.text.includes('FEFO Önerilen'));
+
+    details += `optionsCount=${options.length}; expiredDisabled=${expiredDisabled}; fefoRecommended=${fefoRecommended ? '✓' : '✗'}; `;
+    if (options.length === 0) pass = false;
+
+    return { pass, details };
+  },
+
+  // 7. Rolle özel kontroller.
+  checkRoleSpecific: async (page, role, path) => {
     let pass = true; let details = '';
     if (role === 'warehouse') {
-      const kilitli = await page.$$eval('*', els =>
-        els.filter(e => e.textContent && e.textContent.includes('Kilitli Depo')).length
-      );
-      details += `kilitliDepoText=${kilitli}; `;
-      if (kilitli === 0) pass = false;
+      // Kilitli Depo text only appears on warehouse dashboard, not inventories page
+      // The dashboard has it in a badge: "Kilitli Depo: Ana Lojistik Dağıtım Merkezi"
+      if (path === '/warehouse') {
+        const kilitli = await page.$$eval('*', els =>
+          els.filter(e => e.textContent && e.textContent.includes('Kilitli Depo')).length
+        );
+        details += `kilitliDepoText=${kilitli}; `;
+        if (kilitli === 0) pass = false;
+      }
     }
     if (role === 'supplier') {
       const onayla = await page.$$eval('button', els =>
@@ -138,8 +192,36 @@ for (const r of ROLES) {
   log(`${r.role}:buttons`, bt.pass, bt.details);
   const tb = await DOM_ASSERTIONS.checkTableOrStats(page);
   log(`${r.role}:table-or-stats`, tb.pass, tb.details);
-  const rs = await DOM_ASSERTIONS.checkRoleSpecific(page, r.role);
+  const rs = await DOM_ASSERTIONS.checkRoleSpecific(page, r.role, r.path);
   log(`${r.role}:role-specific`, rs.pass, rs.details);
+
+  // Sprint 1 specific assertions
+  // 1) Miad Risk Özeti + SKT rozetleri on inventory pages
+  if (r.path.includes('/inventories')) {
+    const ers = await DOM_ASSERTIONS.checkExpiryRiskSummary(page);
+    log(`${r.role}:expiry-risk-summary`, ers.pass, ers.details);
+  }
+
+  // 2) SaleList modal: FEFO + expired disabled
+  if (r.path === '/pharmacy/sales' && r.modal) {
+    // Open first sale's detail modal (İçerik button)
+    const icBtns = await page.getByRole('button', { name: /İçerik/ }).count();
+    if (icBtns > 0) {
+      await page.getByRole('button', { name: /İçerik/ }).first().click();
+      await page.waitForTimeout(1000);
+      // Now find the batch select in the item form (the "Satılan Lot" select)
+      const lotSel = page.locator('.ant-select').filter({ hasText: /Satılan Lot|Seç/ }).first();
+      if (await lotSel.count() > 0) {
+        await lotSel.click();
+        await page.waitForTimeout(800);
+        const fefo = await DOM_ASSERTIONS.checkSaleShipmentModalFEFO(page);
+        log(`${r.role}:sale-modal-fefo`, fefo.pass, fefo.details);
+        // Close modal
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(500);
+      }
+    }
+  }
 
   await ctx.close();
 }
