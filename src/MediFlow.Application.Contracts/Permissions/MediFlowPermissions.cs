@@ -87,6 +87,7 @@ public static class MediFlowPermissions
 
     #region Payments
     public const string Payments = GroupName + ".Payments";
+    public const string PaymentsDefault = Payments + ".Default";
     public const string PaymentsCreate = Payments + ".Create";
     public const string PaymentsEdit = Payments + ".Edit";
     public const string PaymentsDelete = Payments + ".Delete";
@@ -108,6 +109,11 @@ public static class MediFlowPermissions
     public const string ReturnsEdit = Returns + ".Edit";
     public const string ReturnsDelete = Returns + ".Delete";
     public const string ReturnsView = Returns + ".View";
+    public const string ReturnsItem = Returns + ".Item";
+    public const string ReturnsItemView = ReturnsItem + ".View";
+    public const string ReturnsItemCreate = ReturnsItem + ".Create";
+    public const string ReturnsItemEdit = ReturnsItem + ".Edit";
+    public const string ReturnsItemDelete = ReturnsItem + ".Delete";
     #endregion
 
     #region Prescriptions

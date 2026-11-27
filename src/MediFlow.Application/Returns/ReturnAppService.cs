@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Application.Dtos;
@@ -13,10 +15,12 @@ using MediFlow.Orders;
 using MediFlow.Pharmacies;
 using MediFlow.Services;
 using MediFlow.Invoices;
+using MediFlow.Warehouses;
+
+using MediFlow.Permissions;
 
 namespace MediFlow.Returns;
 
-[Authorize]
 public class ReturnAppService : CrudAppService<
     Return,
     ReturnDto,
@@ -30,6 +34,7 @@ public class ReturnAppService : CrudAppService<
     private readonly IRepository<OrderItem, Guid> _orderItemRepository;
     private readonly IRepository<PharmacyStock, Guid> _pharmacyStockRepository;
     private readonly IRepository<InvoiceItem, Guid> _invoiceItemRepository;
+    private readonly IRepository<Pharmacy, Guid> _pharmacyRepository;
     private readonly PriceValidationService _priceValidationService;
 
     public ReturnAppService(
@@ -40,6 +45,7 @@ public class ReturnAppService : CrudAppService<
         IRepository<OrderItem, Guid> orderItemRepository,
         IRepository<PharmacyStock, Guid> pharmacyStockRepository,
         IRepository<InvoiceItem, Guid> invoiceItemRepository,
+        IRepository<Pharmacy, Guid> pharmacyRepository,
         PriceValidationService priceValidationService) : base(repository)
     {
         _returnItemRepository = returnItemRepository;
@@ -48,7 +54,46 @@ public class ReturnAppService : CrudAppService<
         _orderItemRepository = orderItemRepository;
         _pharmacyStockRepository = pharmacyStockRepository;
         _invoiceItemRepository = invoiceItemRepository;
+        _pharmacyRepository = pharmacyRepository;
         _priceValidationService = priceValidationService;
+    }
+
+    public override async Task<PagedResultDto<ReturnDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    {
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        Console.WriteLine($"[ReturnAppService] User Role: {role}");
+
+        var query = await Repository.GetQueryableAsync();
+
+        // Depo rolü: yalnızca kendi deposuna ait iadeler
+        if (role == "WarehouseAdmin")
+        {
+            // Return entity'sinde WarehouseId yok, PharmacyId var.
+            // Depo kullanıcısı tüm iadeleri görebilir (veri kapsamı filtresi uygulanmaz).
+        }
+        // Eczacı rolü: yalnızca kendi eczanesine ait iadeler
+        else if (role == "PharmacyAdmin")
+        {
+            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
+            if (!string.IsNullOrEmpty(pharmacyName))
+            {
+                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
+                if (pharmacy != null)
+                {
+                    query = query.Where(o => o.PharmacyId == pharmacy.Id);
+                }
+            }
+        }
+
+        var total = await query.CountAsync();
+        var items = await query.Skip(input.SkipCount).Take(input.MaxResultCount).ToListAsync();
+        var dtos = ObjectMapper.Map<List<Return>, List<ReturnDto>>(items);
+        var result = new List<ReturnDto>();
+        foreach (var dto in dtos)
+        {
+            result.Add(await populateNames(dto));
+        }
+        return new PagedResultDto<ReturnDto>(total, result);
     }
 
     /// <summary>
@@ -130,6 +175,16 @@ public class ReturnAppService : CrudAppService<
         // Mark as approved
         @return.Status = ReturnStatus.Approved;
         await Repository.UpdateAsync(@return);
+    }
+
+    private async Task<ReturnDto> populateNames(ReturnDto dto)
+    {
+        if (dto != null)
+        {
+            var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Id == dto.PharmacyId);
+            dto.PharmacyName = pharmacy?.Name;
+        }
+        return dto;
     }
 
     private async Task UpdateStockBatchWithRetryAsync(Guid stockBatchId, int quantityToAdd, int maxRetries = 3)

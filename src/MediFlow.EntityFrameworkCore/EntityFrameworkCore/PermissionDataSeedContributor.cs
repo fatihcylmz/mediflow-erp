@@ -185,10 +185,11 @@ public class PermissionDataSeedContributor : IDataSeedContributor, ITransientDep
             MediFlowPermissions.InvoicesView,
             MediFlowPermissions.InvoicesCreate,
             MediFlowPermissions.InvoicesEdit,
-            // Payments (Default, Create)
+            // Payments (Default, View, Edit - Tahsilat onaylama)
             MediFlowPermissions.Payments,
+            MediFlowPermissions.PaymentsDefault,
             MediFlowPermissions.PaymentsView,
-            MediFlowPermissions.PaymentsCreate
+            MediFlowPermissions.PaymentsEdit
         };
     }
 
@@ -229,6 +230,14 @@ public class PermissionDataSeedContributor : IDataSeedContributor, ITransientDep
             MediFlowPermissions.ReturnsCreate,
             MediFlowPermissions.ReturnsEdit,
             MediFlowPermissions.ReturnsDelete,
+            MediFlowPermissions.ReturnsItem,
+            MediFlowPermissions.ReturnsItemView,
+            MediFlowPermissions.ReturnsItemCreate,
+            MediFlowPermissions.ReturnsItemEdit,
+            MediFlowPermissions.ReturnsItemDelete,
+            // Fatura listesi: İade sayfasında fatura seçimi için gerekli
+            MediFlowPermissions.Invoices,
+            MediFlowPermissions.InvoicesView,
             // Shipments (Default, Create, Edit, Approve/Deliver):
             // GET -> ShipmentsView, POST -> ShipmentsCreate,
             // PUT(status->Delivered/Dispatch) -> ShipmentsEdit (Dispatch claim'i de tutarlılık için ekli)

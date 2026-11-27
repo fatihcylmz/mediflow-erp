@@ -20,6 +20,7 @@ public class PaymentTransaction : FullAuditedAggregateRoot<Guid>
     public string TransactionReference { get; set; } // Banka/Kart referans numarası
     public string Notes { get; set; }
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+    public Guid? WarehouseId { get; set; } // Depo bazlı B2B ödeme (tedarikçi onayı)
 
     // Navigation Properties (İlişki Bağlantıları)
     public virtual Invoice? Invoice { get; set; }

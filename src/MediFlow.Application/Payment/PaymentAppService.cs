@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -10,6 +11,7 @@ using Volo.Abp.Uow;
 using MediFlow.Payment;
 using MediFlow.Application.Contracts.Payment;
 using MediFlow.Invoices;
+using MediFlow.Warehouses;
 
 namespace MediFlow.Application.Payment;
 
@@ -18,15 +20,18 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     private readonly IRepository<PaymentMethod, Guid> _paymentMethodRepository;
     private readonly IRepository<PaymentTransaction, Guid> _paymentTransactionRepository;
     private readonly IRepository<Invoice, Guid> _invoiceRepository;
+    private readonly IRepository<Warehouse, Guid> _warehouseRepository;
 
     public PaymentAppService(
         IRepository<PaymentMethod, Guid> paymentMethodRepository,
         IRepository<PaymentTransaction, Guid> paymentTransactionRepository,
-        IRepository<Invoice, Guid> invoiceRepository)
+        IRepository<Invoice, Guid> invoiceRepository,
+        IRepository<Warehouse, Guid> warehouseRepository)
     {
         _paymentMethodRepository = paymentMethodRepository;
         _paymentTransactionRepository = paymentTransactionRepository;
         _invoiceRepository = invoiceRepository;
+        _warehouseRepository = warehouseRepository;
     }
 
     // CRUD Operations - PaymentMethod
@@ -128,12 +133,16 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
 
         var inserted = await _paymentTransactionRepository.InsertAsync(transaction);
 
-        // Eğer fatura varsa durumunu güncelle
+        // Eğer fatura varsa ve ödeme tamamlandıysa, faturanın durumunu ödendi yap
+        // ve warehouse bilgilerini ödemeye kopyala (B2B tedarik zinciri)
         if (transaction.InvoiceId.HasValue && transaction.Status == PaymentStatus.Completed)
         {
             var invoice = await _invoiceRepository.GetAsync(transaction.InvoiceId.Value);
             invoice.Status = InvoiceStatus.Paid;
             await _invoiceRepository.UpdateAsync(invoice);
+
+            transaction.WarehouseId = invoice.WarehouseId;
+            await _paymentTransactionRepository.UpdateAsync(transaction);
         }
 
         return ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(inserted);
@@ -142,20 +151,40 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     public async Task<PaymentTransactionDto> UpdatePaymentTransactionAsync(Guid id, CreateUpdatePaymentTransactionDto input)
     {
         var transaction = await _paymentTransactionRepository.GetAsync(id);
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
 
-        if (transaction.Status == PaymentStatus.Completed && input.Status == 1)
-            throw new UserFriendlyException("Tamamlanmış ödeme işleminde durum değiştirilemez.");
+        // Supplier: yalnızca Bekliyor ödemeyi Tamamlandı yapabilir
+        if (role == "Supplier")
+        {
+            if (transaction.Status != PaymentStatus.Pending && transaction.Status != PaymentStatus.Completed)
+                throw new UserFriendlyException("Sadece beklemedeki ödemeyi onaylayabilirsiniz.");
+            if (input.Status != (int)PaymentStatus.Completed)
+                throw new UserFriendlyException("Sadece tamamlandı durumuna geçebilirsiniz.");
+
+            // Bağlı faturayı da ödendi yap
+            if (transaction.InvoiceId.HasValue)
+            {
+                var invoice = await _invoiceRepository.GetAsync(transaction.InvoiceId.Value);
+                invoice.Status = InvoiceStatus.Paid;
+                await _invoiceRepository.UpdateAsync(invoice);
+            }
+        }
+        else
+        {
+            if (transaction.Status == PaymentStatus.Completed && input.Status == 1)
+                throw new UserFriendlyException("Tamamlanmış ödeme işleminde durum değiştirilemez.");
+        }
 
         // Ödeme yöntemi ücretini yeniden hesapla
         var paymentMethod = await _paymentMethodRepository.GetAsync(input.PaymentMethodId);
-        decimal fee = input.Amount * (paymentMethod.FeePercentage.GetValueOrDefault() / 100m);
+        decimal newFee = input.Amount * (paymentMethod.FeePercentage.GetValueOrDefault() / 100m);
 
         transaction.InvoiceId = input.InvoiceId;
         transaction.SaleId = input.SaleId;
         transaction.PaymentMethodId = input.PaymentMethodId;
         transaction.Amount = input.Amount;
-        transaction.FeeAmount = fee; // Yeniden hesapla
-        transaction.NetAmount = input.Amount - fee; // Yeniden hesapla
+        transaction.FeeAmount = newFee; // Yeniden hesapla
+        transaction.NetAmount = input.Amount - newFee; // Yeniden hesapla
         transaction.PaymentDate = input.PaymentDate.GetValueOrDefault(transaction.PaymentDate);
         transaction.TransactionReference = input.TransactionReference;
         transaction.Notes = input.Notes;
@@ -168,6 +197,12 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     public async Task DeletePaymentTransactionAsync(Guid id)
     {
         var transaction = await _paymentTransactionRepository.GetAsync(id);
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+
+        // Supplier silemez
+        if (role == "Supplier")
+            throw new UserFriendlyException("Tedarikçi ödeme kaydı silemez.");
+
         if (transaction.Status == PaymentStatus.Completed)
             throw new UserFriendlyException("Tamamlanmış ödeme kaydı silinemez.");
 
@@ -191,7 +226,44 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
 
     public async Task<List<PaymentTransactionDto>> GetPaymentTransactionListAsync()
     {
-        var transactions = await _paymentTransactionRepository.GetListAsync();
-        return ObjectMapper.Map<List<PaymentTransaction>, List<PaymentTransactionDto>>(transactions);
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        var query = await _paymentTransactionRepository.GetQueryableAsync();
+
+        // Supplier rolü: yalnızca kendi faturalarına ait ödemeleri görebilir
+        if (role == "Supplier")
+        {
+            query = query.Where(t => t.InvoiceId.HasValue);
+        }
+
+        var transactions = await AsyncExecuter.ToListAsync(query);
+
+        var result = new List<PaymentTransactionDto>();
+        foreach (var t in transactions)
+        {
+            var dto = ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(t);
+
+            if (t.InvoiceId.HasValue)
+            {
+                var invoice = await _invoiceRepository.FirstOrDefaultAsync(i => i.Id == t.InvoiceId.Value);
+                if (invoice != null)
+                {
+                    dto.WarehouseId = invoice.WarehouseId;
+                    dto.WarehouseName = invoice.WarehouseName;
+                    dto.InvoiceNumber = invoice.InvoiceNumber;
+
+                    var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Id == invoice.WarehouseId);
+                    if (!string.IsNullOrEmpty(dto.WarehouseName) && warehouse != null)
+                        dto.WarehouseName = warehouse.Name;
+                }
+            }
+
+            var method = await _paymentMethodRepository.FirstOrDefaultAsync(m => m.Id == t.PaymentMethodId);
+            if (method != null)
+                dto.PaymentMethodName = method.Name;
+
+            result.Add(dto);
+        }
+
+        return result;
     }
 }

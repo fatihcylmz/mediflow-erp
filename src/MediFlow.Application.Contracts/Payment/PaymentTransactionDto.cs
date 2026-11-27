@@ -8,6 +8,7 @@ public class PaymentTransactionDto : EntityDto<Guid>
     public Guid? InvoiceId { get; set; }
     public Guid? SaleId { get; set; }
     public Guid PaymentMethodId { get; set; }
+    public string? PaymentMethodName { get; set; }
     public decimal Amount { get; set; }
     public decimal FeeAmount { get; set; }
     public decimal NetAmount { get; set; }
@@ -15,6 +16,9 @@ public class PaymentTransactionDto : EntityDto<Guid>
     public string TransactionReference { get; set; }
     public string Notes { get; set; }
     public int Status { get; set; }
+    public Guid? WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
+    public string? InvoiceNumber { get; set; }
 }
 
 public class CreateUpdatePaymentTransactionDto

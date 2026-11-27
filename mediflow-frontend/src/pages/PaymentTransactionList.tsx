@@ -10,6 +10,7 @@ const { Title, Text } = Typography;
 interface PaymentTransaction {
   id: string;
   invoiceId: string;
+  saleId?: string;
   paymentMethodId: string;
   amount: number;
   feeAmount?: number;
@@ -274,13 +275,39 @@ export default function PaymentTransactionList() {
       key: 'actions',
       render: (_: any, r: PaymentTransaction) => (
         <Space>
-          {!isSupplier() && (
-            <Button size="small" icon={<EditOutlined />} onClick={() => showEditModal(r)} />
-          )}
-          {!isSupplier() && (
-            <Popconfirm title="Bu ödeme kaydını silmek istediğinize emin misiniz?" onConfirm={() => handleDelete(r.id)}>
-              <Button size="small" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
+          {isSupplier() ? (
+            <>
+              <Button size="small" icon={<InboxOutlined />} onClick={() => message.info(`Detay: Fatura ${r.invoiceId?.slice(0, 8)}... Tutar: ${currencyFormat(r.amount)}`)} />
+              {r.status === 0 && (
+                <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={async () => {
+                  try {
+                    await api.put(`/api/app/payment-transaction/${r.id}`, {
+                      invoiceId: r.invoiceId,
+                      saleId: r.saleId,
+                      paymentMethodId: r.paymentMethodId,
+                      amount: r.amount,
+                      paymentDate: r.paymentDate,
+                      transactionReference: r.transactionReference,
+                      notes: r.notes,
+                      status: 1
+                    });
+                    message.success('Tahsilat onaylandı.');
+                    fetchData();
+                  } catch {
+                    message.error('Tahsilat onaylanamadı.');
+                  }
+                }}>
+                  Tahsilatı Onayla
+                </Button>
+              )}
+            </>
+          ) : (
+            <>
+              <Button size="small" icon={<EditOutlined />} onClick={() => showEditModal(r)} />
+              <Popconfirm title="Bu ödeme kaydını silmek istediğinize emin misiniz?" onConfirm={() => handleDelete(r.id)}>
+                <Button size="small" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            </>
           )}
         </Space>
       )
@@ -320,14 +347,11 @@ export default function PaymentTransactionList() {
       </Col>
       <Col xs={24} sm={12} md={6}>
         <KPICard
-          title="Depoya Gönderildi"
-          value={transactions.filter(t => {
-            const inv = invoices.find(i => i.id === t.invoiceId);
-            return inv?.warehouseId && t.status === 1;
-          }).length}
-          subtitle="depoya ödendi"
-          color="#7C3AED"
-          icon={<InboxOutlined />}
+          title="Bekleyen Tahsilat"
+          value={pendingCount}
+          subtitle="onay bekleyen"
+          color="#FAAD14"
+          icon={<ClockCircleOutlined />}
         />
       </Col>
     </Row>

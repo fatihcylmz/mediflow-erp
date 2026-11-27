@@ -93,6 +93,7 @@ public class MediFlowPermissionDefinitionProvider : PermissionDefinitionProvider
 
         #region Payments
         myGroup.AddPermission(MediFlowPermissions.Payments, L("Menü:Payments"));
+        myGroup.AddPermission(MediFlowPermissions.PaymentsDefault, L("Menü:Payments.Default"));
         myGroup.AddPermission(MediFlowPermissions.PaymentsCreate, L("Menü:Payments.Create"));
         myGroup.AddPermission(MediFlowPermissions.PaymentsEdit, L("Menü:Payments.Edit"));
         myGroup.AddPermission(MediFlowPermissions.PaymentsDelete, L("Menü:Payments.Delete"));

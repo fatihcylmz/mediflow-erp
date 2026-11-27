@@ -10,4 +10,5 @@ public class ReturnDto : FullAuditedEntityDto<Guid>
     public string TrackingNumber { get; set; }
     public DateTime ReturnDate { get; set; }
     public ReturnStatus Status { get; set; }
+    public string PharmacyName { get; set; }
 }
