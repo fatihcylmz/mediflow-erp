@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -48,7 +49,17 @@ public class InvoiceAppService : CrudAppService<
 
     protected override async Task<IQueryable<Invoice>> CreateFilteredQueryAsync(PagedAndSortedResultRequestDto input)
     {
-        return await Repository.WithDetailsAsync(x => x.Items);
+        var query = await Repository.WithDetailsAsync(x => x.Items);
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        var supplierName = CurrentUser.FindClaim("SupplierName")?.Value;
+
+        // Supplier rolü: yalnızca kendi faturasını görebilir
+        if (role == "Supplier" && !string.IsNullOrEmpty(supplierName))
+        {
+            query = query.Where(i => i.SupplierName == supplierName || i.SupplierId.ToString() == supplierName);
+        }
+
+        return query;
     }
 
     public override async Task<InvoiceDto> GetAsync(Guid id)

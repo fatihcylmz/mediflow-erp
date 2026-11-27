@@ -161,30 +161,6 @@ export default function PharmacyDashboard() {
 
         <div className="flex flex-wrap items-center gap-3 pb-4 border-b border-[#F1F5F9]">
           <span style={{ fontSize: 13, color: '#475569', fontWeight: 500 }}>Eczane:</span>
-          {(() => {
-            const role = localStorage.getItem('role');
-            if (role === 'pharmacy') {
-              return (
-                <Select
-                  style={{ width: 200 }}
-                  disabled
-                  value={selectedPharmacyId || undefined}
-                  options={pharmacies.map(p => ({ value: p.id, label: p.name }))}
-                />
-              );
-            }
-            return (
-              <Select
-                style={{ width: 200 }}
-                placeholder="Tüm Eczaneler"
-                allowClear
-                showSearch
-                value={selectedPharmacyId || undefined}
-                onChange={val => { setSelectedPharmacyId(val as string); handleFilterChange(); }}
-                options={pharmacies.map(p => ({ value: p.id, label: p.name }))}
-              />
-            );
-          })()}
           <Button type="primary" size="small" onClick={handleFilterChange} loading={loading}
             style={{ background: '#FF7A00', borderColor: '#FF7A00', marginLeft: 8 }}>
             Güncelle

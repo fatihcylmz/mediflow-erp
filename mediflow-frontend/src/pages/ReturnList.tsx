@@ -64,6 +64,8 @@ interface Shipment {
 interface Pharmacy { id: string; name: string; }
 interface Drug { id: string; name: string; barcode?: string; }
 
+const isWarehouse = () => localStorage.getItem('role') === 'warehouse';
+
 export default function ReturnList() {
   const [returns, setReturns] = useState<ReturnData[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
@@ -437,10 +439,12 @@ export default function ReturnList() {
           <Button type="primary" icon={<RollbackOutlined />} onClick={() => showReturnDetails(record)}>
             Yönet & Onayla
           </Button>
-          <Button ghost type="primary" icon={<EditOutlined />} onClick={() => showEditReturnModal(record)} />
-          <Popconfirm title="İade kaydını silmek istediğinize emin misiniz?" onConfirm={() => handleReturnDelete(record.id)}>
-            <Button danger icon={<DeleteOutlined />} />
-          </Popconfirm>
+          {!isWarehouse() && <Button ghost type="primary" icon={<EditOutlined />} onClick={() => showEditReturnModal(record)} />}
+          {!isWarehouse() && (
+  <Popconfirm title="İade kaydını silmek istediğinize emin misiniz?" onConfirm={() => handleReturnDelete(record.id)}>
+    <Button danger icon={<DeleteOutlined />} />
+  </Popconfirm>
+)}
         </Space>
       ),
     }
@@ -508,7 +512,7 @@ export default function ReturnList() {
     <div style={{ padding: '24px', height: '100%' }}>
       <Card
         title={<Title level={2} style={{ margin: 0, fontWeight: 700 }}><RollbackOutlined style={{ color: '#ff7a00', marginRight: 12 }} />İade Yönetimi</Title>}
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={showAddReturnModal} size="large" style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}>Yeni İade Kaydı</Button>}
+        extra={!isWarehouse() && <Button type="primary" icon={<PlusOutlined />} onClick={showAddReturnModal} size="large" style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}>Yeni İade Kaydı</Button>}
       >
       {/* KPI Cards - Modern White Surface */}
         <Row gutter={[16, 16]} className="mb-6">
