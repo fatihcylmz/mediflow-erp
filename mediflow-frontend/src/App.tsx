@@ -634,7 +634,6 @@ function AdminPages({ page }: PageProps) {
 function PharmacyPages({ page }: PageProps) {
   switch (page) {
     case 'orders': return <OrderList />;
-    case 'drugs': return <DrugList />;
     case 'prescriptions': return <PrescriptionList />;
     case 'sales': return <SaleList />;
     case 'returns': return <ReturnList />;
@@ -656,8 +655,8 @@ function SupplierPages({ page }: PageProps) {
 function WarehousePages({ page }: PageProps) {
   switch (page) {
     case 'warehouses': return <WarehouseList />;
-    case 'inventories': return <InventoryList />;
     case 'shipments': return <ShipmentList />;
+    case 'returns': return <ReturnList />;
     default: return <WarehouseDashboard />;
   }
 }

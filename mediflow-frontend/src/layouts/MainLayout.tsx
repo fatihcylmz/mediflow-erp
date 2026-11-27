@@ -24,9 +24,9 @@ interface MainLayoutProps {
 // Menü izinleri
 const MENU_PERMISSIONS = {
   admin: ['dashboard', 'users', 'drugs', 'pricing', 'ingredients', 'prescriptions', 'orders', 'shipments', 'invoices', 'inventories', 'returns', 'sales', 'payments'],
-  pharmacy: ['dashboard', 'orders', 'drugs', 'prescriptions', 'sales', 'payments', 'returns'],
+  pharmacy: ['dashboard', 'orders', 'prescriptions', 'sales', 'payments', 'returns'],
   supplier: ['dashboard', 'orders', 'shipments', 'invoices', 'payments'],
-  warehouse: ['dashboard', 'warehouses', 'inventories', 'shipments'],
+  warehouse: ['dashboard', 'warehouses', 'shipments', 'returns'],
 } as const;
 
 // Rol bazlı varsayılan yönlendirme

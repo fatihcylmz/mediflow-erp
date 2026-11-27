@@ -25,9 +25,9 @@ const ROLES = [
 
 const MENUS = {
   admin: ['/admin/dashboard', '/admin/drugs', '/admin/ingredients', '/admin/inventory', '/admin/orders', '/admin/sales', '/admin/payments', '/admin/shipments', '/admin/invoices', '/admin/returns', '/admin/prescriptions', '/admin/warehouses', '/admin/suppliers', '/admin/customers'],
-  pharmacy: ['/pharmacy', '/pharmacy/drugs', '/pharmacy/inventory', '/pharmacy/orders', '/pharmacy/sales', '/pharmacy/prescriptions'],
-  warehouse: ['/warehouse', '/warehouse/inventory', '/warehouse/shipments', '/warehouse/stock-batches'],
-  supplier: ['/supplier', '/supplier/orders', '/supplier/shipments', '/supplier/invoices'],
+  pharmacy: ['/pharmacy', '/pharmacy/orders', '/pharmacy/prescriptions', '/pharmacy/sales', '/pharmacy/payments', '/pharmacy/returns'],
+  warehouse: ['/warehouse', '/warehouse/warehouses', '/warehouse/shipments', '/warehouse/returns'],
+  supplier: ['/supplier', '/supplier/orders', '/supplier/shipments', '/supplier/invoices', '/supplier/payments'],
 };
 
 async function login(page, user, pass, expectedRole) {

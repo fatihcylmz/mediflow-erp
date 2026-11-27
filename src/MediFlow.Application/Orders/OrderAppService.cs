@@ -56,9 +56,19 @@ namespace MediFlow.Orders
         {
             using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
 
+            var pharmacyId = input.PharmacyId;
+            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
+
+            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            {
+                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
+                if (pharmacy != null) pharmacyId = pharmacy.Id;
+            }
+
             var order = new Order
             {
-                PharmacyId = input.PharmacyId,
+                PharmacyId = pharmacyId,
                 CustomerId = input.CustomerId,
                 WarehouseId = input.WarehouseId,
                 OrderNumber = input.OrderNumber,

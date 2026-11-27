@@ -404,11 +404,13 @@ export default function ShipmentList() {
                 </Select>
               </Form.Item>
 
-              <Form.Item name="warehouseId" label="Hedef Depo" rules={[{ required: true, message: 'Depo seçimi zorunludur' }]}>
-                <Select placeholder="Depo Seçin" allowClear showSearch optionFilterProp="children">
-                  {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
-                </Select>
-              </Form.Item>
+              {localStorage.getItem('role') !== 'warehouse' && (
+                <Form.Item name="warehouseId" label="Hedef Depo" rules={[{ required: true, message: 'Depo seçimi zorunludur' }]}>
+                  <Select placeholder="Depo Seçin" allowClear showSearch optionFilterProp="children">
+                    {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
+                  </Select>
+                </Form.Item>
+              )}
 
               <Form.Item name="trackingNumber" label="Takip Numarası / İrsaliye No" rules={[{ required: true, max: 100, message: 'Takip numarası zorunludur' }]}>
                 <Input placeholder="Otomatik oluşturulur" maxLength={100} showCount />

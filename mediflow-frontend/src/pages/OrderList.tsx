@@ -54,6 +54,9 @@ interface Drug { id: string; name: string; }
 interface Warehouse { id: string; name: string; locationAddress?: string; }
 
 const isSupplier = () => localStorage.getItem('role') === 'supplier';
+const isPharmacy = () => localStorage.getItem('role') === 'pharmacy';
+const isWarehouse = () => localStorage.getItem('role') === 'warehouse';
+const role = localStorage.getItem('role') || '';
 
 export default function OrderList() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -185,8 +188,11 @@ export default function OrderList() {
     try {
       setSubmitting(true);
       const items = values.items || [];
+      const role = localStorage.getItem('role');
+      const pharmacyId = role === 'pharmacy' ? undefined : values.pharmacyId; // Backend sets it for PharmacyAdmin
+
       const orderPayload = {
-        pharmacyId: values.pharmacyId,
+        pharmacyId: pharmacyId,
         warehouseId: values.warehouseId,
         orderNumber: values.orderNumber,
         orderDate: values.orderDate ? values.orderDate.toISOString() : null,
@@ -508,14 +514,16 @@ export default function OrderList() {
           >
             <Form form={orderForm} layout="vertical" onFinish={handleOrderSave}>
               <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item name="pharmacyId" label="Siparişi Veren Eczane" rules={[{ required: true, message: 'Eczane seçiniz' }]}>
-                    <Select placeholder="Eczane Seçin" showSearch optionFilterProp="children">
-                      {pharmacies.map(p => <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>)}
-                    </Select>
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
+                {!isPharmacy() && (
+                  <Col span={12}>
+                    <Form.Item name="pharmacyId" label="Siparişi Veren Eczane" rules={[{ required: true, message: 'Eczane seçiniz' }]}>
+                      <Select placeholder="Eczane Seçin" showSearch optionFilterProp="children">
+                        {pharmacies.map(p => <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>)}
+                      </Select>
+                    </Form.Item>
+                  </Col>
+                )}
+                <Col span={isPharmacy() ? 24 : 12}>
                   <Form.Item name="warehouseId" label="Hedef Depo" rules={[{ required: true, message: 'Depo seçiniz' }]}>
                     <Select placeholder="Depo Seçin" showSearch optionFilterProp="children">
                       {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}

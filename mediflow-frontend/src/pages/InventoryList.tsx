@@ -257,9 +257,11 @@ export default function InventoryList() {
               {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
             </Select>
 
-            <Button type="primary" icon={<PlusOutlined />} onClick={showAddModal} size="large" style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}>
-              Mal Kabul (Yeni Lot)
-            </Button>
+            {role !== 'pharmacy' && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={showAddModal} size="large" style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}>
+                Mal Kabul (Yeni Lot)
+              </Button>
+            )}
           </Space>
         }
       >
@@ -308,13 +310,15 @@ export default function InventoryList() {
                 </Select>
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="warehouseId" label="Hangi Depoya İnecek?" rules={[{ required: true }]}>
-                <Select placeholder="Depo Seçin" showSearch optionFilterProp="children">
-                  {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
-                </Select>
-              </Form.Item>
-            </Col>
+            {role !== 'warehouse' && (
+              <Col span={12}>
+                <Form.Item name="warehouseId" label="Hangi Depoya İnecek?" rules={[{ required: true }]}>
+                  <Select placeholder="Depo Seçin" showSearch optionFilterProp="children">
+                    {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
           </Row>
 
           <Row gutter={16}>

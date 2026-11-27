@@ -223,6 +223,12 @@ public class PermissionDataSeedContributor : IDataSeedContributor, ITransientDep
             // Orders.Default: class -> Orders, GET -> OrdersView
             MediFlowPermissions.Orders,
             MediFlowPermissions.OrdersView,
+            // WarehouseAdmin için iade yönetimi yetkileri
+            MediFlowPermissions.Returns,
+            MediFlowPermissions.ReturnsView,
+            MediFlowPermissions.ReturnsCreate,
+            MediFlowPermissions.ReturnsEdit,
+            MediFlowPermissions.ReturnsDelete,
             // Shipments (Default, Create, Edit, Approve/Deliver):
             // GET -> ShipmentsView, POST -> ShipmentsCreate,
             // PUT(status->Delivered/Dispatch) -> ShipmentsEdit (Dispatch claim'i de tutarlılık için ekli)
