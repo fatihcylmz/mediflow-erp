@@ -9,6 +9,8 @@ public class Invoice : FullAuditedAggregateRoot<Guid>
     public Guid PharmacyId { get; set; }
     public Guid? WarehouseId { get; set; } // Depo bazlı B2B tedarik zinciri muhatabı
     public string? WarehouseName { get; set; } // Depo adı (N+1 önleme)
+    public Guid? SupplierId { get; set; } // Tedarikçi izolasyonu - supplier sadece kendi faturalarını görebilir
+    public string? SupplierName { get; set; } // Tedarikçi adı (N+1 önleme)
     public Guid ShipmentId { get; set; } // Hangi teslimatın faturası?
 
     public string InvoiceNumber { get; set; } // Resmi Fatura/e-Arşiv Numarası

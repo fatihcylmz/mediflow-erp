@@ -8,11 +8,12 @@ import {
   ShoppingOutlined, CheckCircleOutlined, SyncOutlined, CloseCircleOutlined,
   PlusOutlined, EditOutlined, DeleteOutlined, WarningOutlined, SaveOutlined,
   MinusCircleOutlined, CheckOutlined, InboxOutlined, ShoppingCartOutlined,
-  CarOutlined, ClockCircleOutlined, FileTextOutlined
+  CarOutlined, ClockCircleOutlined, FileTextOutlined, TruckOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
+import { useNavigate } from 'react-router-dom';
 
 const { Title, Text } = Typography;
 
@@ -59,6 +60,7 @@ const isWarehouse = () => localStorage.getItem('role') === 'warehouse';
 const role = localStorage.getItem('role') || '';
 
 export default function OrderList() {
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<Order[]>([]);
   const [allOrderItems, setAllOrderItems] = useState<OrderItem[]>([]);
   const [stockBatches, setStockBatches] = useState<StockBatch[]>([]);
@@ -186,39 +188,18 @@ export default function OrderList() {
 
   const handleOrderSave = async (values: any) => {
     try {
-      setSubmitting(true);
-      const items = values.items || [];
-      const role = localStorage.getItem('role');
-      const pharmacyId = role === 'pharmacy' ? undefined : values.pharmacyId; // Backend sets it for PharmacyAdmin
-
-      const orderPayload = {
-        pharmacyId: pharmacyId,
-        warehouseId: values.warehouseId,
-        orderNumber: values.orderNumber,
-        orderDate: values.orderDate ? values.orderDate.toISOString() : null,
-        status: values.status ?? 0,
-        notes: values.notes,
-        // [F4] Bulk item creation — Items listesi ile tek çağrı
-        items: items.map((item: any) => ({
-          drugId: item.drugId,
-          requestedQuantity: item.requestedQuantity,
-        })),
-      };
-
-      if (editingOrderId) {
-        await api.put(`/api/app/order/${editingOrderId}`, orderPayload);
-        message.success('Sipariş bilgileri güncellendi.');
+      if (!selectedOrder) {
+        await api.post('/api/app/order', values);
       } else {
-        const orderRes = await api.post('/api/app/order', orderPayload);
-        message.success(`Sipariş ve ${items.length} ilaç kalemi başarıyla oluşturuldu!`);
+        await api.put(`/api/app/order/${selectedOrder.id}`, values);
       }
+      message.success('Sipariş kaydedildi.');
       setIsOrderModalVisible(false);
+      orderForm.resetFields();
       fetchData();
     } catch (error: any) {
       const errorMsg = error.response?.data?.error?.message || 'Sipariş kaydedilemedi.';
       message.error(errorMsg);
-    } finally {
-      setSubmitting(false);
     }
   };
 
@@ -299,6 +280,20 @@ export default function OrderList() {
     } catch (error: any) {
       message.error('Silme başarısız.');
     }
+  };
+
+  const handleOrderAction = async (orderId: string, status: number) => {
+    try {
+      await api.put(`/api/app/order/${orderId}`, { status });
+      message.success('Sipariş durumu güncellendi.');
+      fetchData();
+    } catch {
+      message.error('İşlem başarısız.');
+    }
+  };
+
+  const createShipmentForOrder = (orderId: string) => {
+    navigate('/supplier/shipments');
   };
 
   const handleApproveItem = async (record: OrderItem, customQty?: number) => {
@@ -414,6 +409,15 @@ export default function OrderList() {
     { title: 'İşlemler', key: 'actions', render: (_: any, r: Order) => (
       <Space>
         <Button type="primary" icon={<ShoppingOutlined />} onClick={() => showOrderDetails(r)}>Detay</Button>
+        {isSupplier() && r.status === 0 && (
+          <>
+            <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleOrderAction(r.id, 1)}>Onayla</Button>
+            <Button size="small" danger icon={<CloseCircleOutlined />} onClick={() => handleOrderAction(r.id, 3)}>Reddet</Button>
+          </>
+        )}
+        {isSupplier() && r.status === 1 && (
+          <Button size="small" type="primary" icon={<TruckOutlined />} onClick={() => createShipmentForOrder(r.id)}>Sevkiyat Oluştur</Button>
+        )}
         {!isSupplier() && (
           <>
             <Button icon={<EditOutlined />} onClick={() => showEditOrderModal(r)} />
