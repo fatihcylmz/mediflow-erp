@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# QA screenshots
+qa-screenshots/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

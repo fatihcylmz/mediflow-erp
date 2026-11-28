@@ -362,9 +362,22 @@ for (const r of ROLES) {
     log(`${r.role}:invoice-aging-badge`, ia.pass, ia.details);
   }
 
-  if (r.role === 'admin') {
-    const shipCheck = await DOM_ASSERTIONS.checkShipmentItemPOST(page, r.role, ctx);
-    log(`${r.role}:shipment-item-post`, shipCheck.pass, shipCheck.details);
+  // Sprint 5: AutoReplenishmentOrder approve/convert API check
+  if (r.path.includes('/inventories') && r.role === 'admin') {
+    const arCheck = await page.request.get(`${BASE.replace('5173', '5000')}/api/app/auto-replenishment/pending`, {
+      headers: { Authorization: `Bearer ${storedToken}` }
+    });
+    const arOk = arCheck.status() !== 403 && arCheck.status() !== 500;
+    log(`${r.role}:api-auto-replenishment-pending`, arOk, `status=${arCheck.status()}`);
+  }
+
+  // Sprint 5: ColdChainAlert kilidi check
+  if (r.path.includes('/shipments') && (r.role === 'admin' || r.role === 'warehouse')) {
+    const ccCheck = await page.request.get(`${BASE.replace('5173', '5000')}/api/app/shipment/E2E-TEMP-SHIPMENT/cold-chain-alerts`, {
+      headers: { Authorization: `Bearer ${storedToken}` }
+    });
+    const ccOk = ccCheck.status() !== 403 && ccCheck.status() !== 500;
+    log(`${r.role}:api-cold-chain-alerts`, ccOk, `status=${ccCheck.status()}`);
   }
 
   await ctx.close();

@@ -82,6 +82,11 @@ using MediFlow.Payment;
         public DbSet<Tenant> Tenants { get; set; }
         public DbSet<TenantConnectionString> TenantConnectionStrings { get; set; }
 
+        // Sprint 5 Entities
+        public DbSet<AutoReplenishmentOrder> AutoReplenishmentOrders { get; set; }
+        public DbSet<Recall> Recalls { get; set; }
+        public DbSet<ColdChainAlert> ColdChainAlerts { get; set; }
+
         #endregion
 
         public MediFlowDbContext(DbContextOptions<MediFlowDbContext> options)
