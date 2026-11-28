@@ -16,4 +16,6 @@ public class CreateUpdateShipmentDto
     public DateTime ShipmentDate { get; set; }
     public ShipmentStatus Status { get; set; } = ShipmentStatus.Preparing;
     public DateTime? DeliveryDate { get; set; }
+    public decimal? TemperatureCelsius { get; set; }
+    public ColdChainStatus ColdChainStatus { get; set; }
 }

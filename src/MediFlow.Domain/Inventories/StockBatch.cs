@@ -21,9 +21,11 @@ public class StockBatch : FullAuditedAggregateRoot<Guid>
     public bool IsQuarantined { get; set; }  //Toplatma veya hasar durumunda bu parti satılamaz hale gelir.
 
     // [İTS DataMatrix & Parti Geri Çağırma] GS1/İTS izlenebilirlik alanları
-    public string Gtin { get; set; } // 14 haneli GTIN barkodu (AI 01)
+    public string Gtin { get; set; } = string.Empty; // 14 haneli GTIN barkodu (AI 01)
     public bool IsRecalled { get; set; } // Bu parti geri çağrıldı mı? (Toplatma)
-    public string RecallReason { get; set; } // Geri çağırma nedeni
+    public string RecallReason { get; set; } = string.Empty; // Geri çağırma nedeni
+
+    public bool IsColdChain { get; set; } // Soğuk zincir ürünü mü? (2°C-8°C)
 
     // Minimum stok seviyesi (default: 20) - altına düştüğünde kritik stok uyarısı
     public int MinimumStockLevel { get; set; } = 20;

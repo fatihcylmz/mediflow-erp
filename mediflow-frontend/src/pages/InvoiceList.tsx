@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, DatePicker, Tag, Space, Popconfirm, Divider, Row, Col, Avatar, Tooltip, Badge } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, DatePicker, Tag, Space, Popconfirm, Divider, Row, Col, Avatar, Tooltip, Badge, Checkbox } from 'antd';
 import { App } from 'antd';
 import {
   PlusOutlined, EditOutlined, DeleteOutlined, PrinterOutlined,
@@ -28,6 +28,13 @@ interface Invoice {
   grandTotal: number;
   status: number;
   items?: any[];
+  agingStatus?: number;
+}
+
+interface InvoiceAging {
+  invoiceId: string;
+  agingStatus: number;
+  daysOverdue: number;
 }
 
 interface Pharmacy { id: string; name: string; address?: string; taxNumber?: string; }
@@ -44,6 +51,7 @@ export default function InvoiceList() {
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [filterOverdue, setFilterOverdue] = useState<boolean>(false);
   const { message } = App.useApp();
 
   // Form Modal State
@@ -63,7 +71,7 @@ export default function InvoiceList() {
     try {
       setLoading(true);
       const [invoiceRes, pharmacyRes, warehouseRes, shipmentRes, drugRes] = await Promise.all([
-        api.get('/api/app/invoice'),
+        api.get('/api/app/invoice/aging'),
         api.get('/api/app/pharmacy').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/warehouse').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/shipment').catch(() => ({ data: { items: [] } })),
@@ -163,6 +171,16 @@ export default function InvoiceList() {
     }
   };
 
+  const getAgingTag = (agingStatus?: number) => {
+    switch (agingStatus) {
+      case 1: return <Tag color="error">Vadesi Geçti</Tag>;
+      case 2: return <Tag color="orange">7 Gün İçinde</Tag>;
+      case 3: return <Tag color="green">Güncel</Tag>;
+      case 0: return <Tag color="default">Ödendi</Tag>;
+      default: return <Tag color="default">-</Tag>;
+    }
+  };
+
   const getPharmacyName = (pharmacyId: string) => {
     const pharmacy = pharmacies.find(p => p.id === pharmacyId);
     return pharmacy ? pharmacy.name : 'Bilinmeyen';
@@ -237,6 +255,12 @@ export default function InvoiceList() {
       key: 'status',
       width: 100,
       render: (status: number) => getStatusTag(status)
+    },
+    {
+      title: 'Vade Yaşlandırma',
+      key: 'agingStatus',
+      width: 130,
+      render: (_: any, record: Invoice) => getAgingTag(record.agingStatus)
     },
     {
       title: 'Hızlı İşlemler',
@@ -359,6 +383,12 @@ export default function InvoiceList() {
             </Col>
             <Col>
               <Space size={12}>
+                <Checkbox
+                  checked={filterOverdue}
+                  onChange={(e) => setFilterOverdue(e.target.checked)}
+                >
+                  Vadesi Geçenler
+                </Checkbox>
                 {!isSupplier() && (
                   <Button
                     type="primary"
@@ -386,7 +416,7 @@ export default function InvoiceList() {
         {/* Main Table */}
         <div style={{ padding: '0 24px 24px' }}>
           <Table
-            dataSource={invoices}
+            dataSource={filterOverdue ? invoices.filter(i => i.agingStatus === 1) : invoices}
             columns={invoiceColumns}
             rowKey="id"
             loading={loading}

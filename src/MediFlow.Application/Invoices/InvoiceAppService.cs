@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -231,5 +232,56 @@ public class InvoiceAppService : CrudAppService<
             dto.WarehouseName = warehouse?.Name;
         }
         return dto;
+    }
+
+    /// <summary>
+    /// B2B vade yaşlandırma raporu: her fatura için DueDate, DaysPastDue ve AgingStatus hesaplanır.
+    /// Paid: ödenmiş; Overdue: vadesi geçmiş; DueSoon7Days: vade 7 gün içinde; Current: vade henüz gelmemiş.
+    /// </summary>
+    [UnitOfWork]
+    public async Task<List<InvoiceAgingDto>> GetAgingReportAsync()
+    {
+        var query = await Repository.GetQueryableAsync();
+        var invoices = await AsyncExecuter.ToListAsync(query);
+
+        var today = DateTime.Today;
+        var result = new List<InvoiceAgingDto>();
+
+        foreach (var invoice in invoices)
+        {
+            var daysPastDue = (today - invoice.DueDate.Date).Days;
+            if (daysPastDue < 0) daysPastDue = 0;
+
+            InvoiceAgingStatus status;
+            if (invoice.Status == InvoiceStatus.Paid)
+            {
+                status = InvoiceAgingStatus.Paid;
+            }
+            else if (invoice.DueDate.Date < today)
+            {
+                status = InvoiceAgingStatus.Overdue;
+            }
+            else if ((invoice.DueDate.Date - today).Days <= 7)
+            {
+                status = InvoiceAgingStatus.DueSoon7Days;
+            }
+            else
+            {
+                status = InvoiceAgingStatus.Current;
+            }
+
+            result.Add(new InvoiceAgingDto
+            {
+                Id = invoice.Id,
+                InvoiceNumber = invoice.InvoiceNumber,
+                PharmacyId = invoice.PharmacyId,
+                WarehouseId = invoice.WarehouseId,
+                DueDate = invoice.DueDate,
+                DaysPastDue = daysPastDue,
+                AgingStatus = status
+            });
+        }
+
+        return result;
     }
 }

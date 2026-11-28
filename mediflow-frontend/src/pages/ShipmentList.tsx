@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, message, Card, Button, Modal, Form, Input, Select, DatePicker, Tag, Space, Popconfirm, Row, Col, Empty, Badge } from 'antd';
+import { Table, Typography, message, Card, Button, Modal, Form, Input, InputNumber, Select, DatePicker, Tag, Space, Popconfirm, Row, Col, Empty, Badge } from 'antd';
 import { TruckOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, SendOutlined, InboxOutlined, FileTextOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
@@ -18,6 +18,8 @@ interface Shipment {
   shipmentDate: string;
   status: number;
   deliveryDate: string | null;
+  temperatureCelsius?: number;
+  coldChainStatus?: number;
 }
 
 export interface ShipmentItem {
@@ -135,6 +137,7 @@ export default function ShipmentList() {
         pharmacyId: values.pharmacyId,
         warehouseId: values.warehouseId,
         trackingNumber: values.trackingNumber,
+        temperatureCelsius: values.temperatureCelsius,
         status: values.status,
         shipmentDate: values.shipmentDate ? values.shipmentDate.toISOString() : null,
         deliveryDate: values.deliveryDate ? values.deliveryDate.toISOString() : null,
@@ -284,6 +287,16 @@ export default function ShipmentList() {
       key: 'status',
       width: 130,
       render: (status: number) => getStatusTag(status)
+    },
+    {
+      title: 'Soğuk Zincir',
+      key: 'coldChain',
+      width: 140,
+      render: (_: any, record: Shipment) => {
+        if (record.coldChainStatus === 2) return <Tag color="error">Soğuk Zincir İhlali</Tag>;
+        if (record.coldChainStatus === 1) return <Tag color="green">2°C–8°C Uygun</Tag>;
+        return <Tag color="default">-</Tag>;
+      }
     },
     {
       title: 'İşlemler & Workflow',
@@ -456,6 +469,10 @@ export default function ShipmentList() {
 
               <Form.Item name="trackingNumber" label="Takip Numarası / İrsaliye No" rules={[{ required: true, max: 100, message: 'Takip numarası zorunludur' }]}>
                 <Input placeholder="Otomatik oluşturulur" maxLength={100} showCount />
+              </Form.Item>
+
+              <Form.Item name="temperatureCelsius" label="Sıcaklık (°C)" rules={[{ type: 'number', message: 'Geçerli bir sıcaklık değeri giriniz' }]}>
+                <InputNumber type="number" step={0.1} placeholder="2.0–8.0" min={-50} max={50} />
               </Form.Item>
 
               <Space style={{ display: 'flex', width: '100%' }}>

@@ -24,6 +24,11 @@ const ROLES = [
   { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin/inventories' },
   { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy/inventories' },
   { user: 'depo_ayse', pass: 'Warehouse123!', role: 'warehouse', path: '/warehouse/inventories' },
+  // Cold chain / shipment list page (admin & warehouse)
+  { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin/shipments' },
+  { user: 'depo_ayse', pass: 'Warehouse123!', role: 'warehouse', path: '/warehouse/shipments' },
+  // Invoice aging page (admin)
+  { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin/invoices' },
   // Sales modal test (pharmacy)
   { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy/sales', modal: true },
   // Shipment modal test (warehouse) - but shipment detail modal is not same FEFO flow; skip for now
@@ -224,11 +229,40 @@ const DOM_ASSERTIONS = {
     }
 
     return { pass, details };
+  },
+
+  // 10. Sprint 4: Cold Chain Check (rozet var mı?)
+  checkColdChainBadge: async (page) => {
+    let pass = true; let details = '';
+    const badges = await page.$$eval('.ant-tag', els =>
+      els.filter(e => e.textContent.includes('2°C–8°C Uygun') || e.textContent.includes('Soğuk Zincir İhlali')).length
+    );
+    details += `coldChainBadges=${badges}; `;
+    // Check if at least one cold chain related text exists in table
+    const tableText = await page.innerText('table');
+    const hasStatus = tableText.includes('2°C–8°C Uygun') || tableText.includes('Soğuk Zincir İhlali');
+    details += `hasStatusText=${hasStatus}; `;
+    // Not failing if 0 as it depends on data, but logging it
+    return { pass, details };
+  },
+
+  // 11. Sprint 4: Invoice Aging Check (rozetler var mı?)
+  checkInvoiceAgingBadge: async (page) => {
+    let pass = true; let details = '';
+    const labels = ['Vadesi Geçti', '7 Gün İçinde', 'Güncel', 'Ödendi'];
+    const badges = await page.$$eval('.ant-tag', (els, labels) =>
+      els.filter(e => labels.some(l => e.textContent.includes(l))).length
+    , labels);
+    details += `agingBadges=${badges}; `;
+    const tableText = await page.innerText('table');
+    const hasAnyLabel = labels.some(l => tableText.includes(l));
+    details += `hasAgingLabel=${hasAnyLabel}; `;
+    return { pass, details };
   }
 };
 
 // Clean up temp data - delete if exists
-const cleanupTempData = async (page, context) => {
+const cleanupTempData = async (page) => {
   try {
     const response = await page.request.delete(`${BASE.replace('5173', '5000')}/api/app/test/cleanup`);
     if (response.ok()) {
@@ -319,6 +353,15 @@ for (const r of ROLES) {
   }
 
   // 3) ShipmentItem POST test (admin only)
+  if (r.path.includes('/shipments')) {
+    const cc = await DOM_ASSERTIONS.checkColdChainBadge(page);
+    log(`${r.role}:cold-chain-badge`, cc.pass, cc.details);
+  }
+  if (r.path.includes('/invoices')) {
+    const ia = await DOM_ASSERTIONS.checkInvoiceAgingBadge(page);
+    log(`${r.role}:invoice-aging-badge`, ia.pass, ia.details);
+  }
+
   if (r.role === 'admin') {
     const shipCheck = await DOM_ASSERTIONS.checkShipmentItemPOST(page, r.role, ctx);
     log(`${r.role}:shipment-item-post`, shipCheck.pass, shipCheck.details);

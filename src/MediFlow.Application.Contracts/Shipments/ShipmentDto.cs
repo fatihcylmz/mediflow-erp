@@ -15,4 +15,6 @@ public class ShipmentDto : FullAuditedEntityDto<Guid>
     public DateTime ShipmentDate { get; set; }
     public ShipmentStatus Status { get; set; }
     public DateTime? DeliveryDate { get; set; }
+    public decimal? TemperatureCelsius { get; set; }
+    public ColdChainStatus ColdChainStatus { get; set; }
 }

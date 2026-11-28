@@ -15,4 +15,8 @@ public class Shipment : FullAuditedAggregateRoot<Guid>
 
     // Eczacı ilacı teslim aldığında kendi İTS sisteminden onay vereceği için:
     public DateTime? DeliveryDate { get; set; }
+
+    // Soğuk zincir sıcaklık takibi (°C)
+    public decimal? TemperatureCelsius { get; set; }
+    public ColdChainStatus ColdChainStatus { get; set; }
 }

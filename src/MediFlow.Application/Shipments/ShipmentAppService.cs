@@ -109,6 +109,8 @@ namespace MediFlow.Shipments
         [UnitOfWork]
         public override async Task<ShipmentDto> CreateAsync(CreateUpdateShipmentDto input)
         {
+            await ValidateColdChainAsync(input.OrderId, input.TemperatureCelsius);
+
             var result = await base.CreateAsync(input);
 
             var deliveredStatus = (ShipmentStatus)2;
@@ -125,6 +127,8 @@ namespace MediFlow.Shipments
         [UnitOfWork]
         public override async Task<ShipmentDto> UpdateAsync(Guid id, CreateUpdateShipmentDto input)
         {
+            await ValidateColdChainAsync(input.OrderId, input.TemperatureCelsius);
+
             var existingShipment = await Repository.GetAsync(id);
             var oldStatus = existingShipment.Status;
 
@@ -264,6 +268,42 @@ namespace MediFlow.Shipments
             await UpdatePharmacyStockWithRetryAsync(existingShipment.PharmacyId, batch, deductedAmount);
 
             return remainingQuantity - deductedAmount;
+        }
+
+        /// <summary>
+        /// Soğuk zincir validasyonu: eğer sevkiyatın içinde en az bir IsColdChain=true olan StockBatch varsa,
+        /// sıcaklık 2-8°C aralığında olmak zorundadır. Aksi halde UserFriendlyException atılır.
+        /// </summary>
+        private async Task ValidateColdChainAsync(Guid? orderId, decimal? temperatureCelsius)
+        {
+            if (orderId.HasValue)
+            {
+                var orderItems = await _orderItemRepository.GetListAsync(x => x.OrderId == orderId.Value);
+                var hasColdChainBatch = false;
+
+                foreach (var item in orderItems)
+                {
+                    if (item.StockBatchId.HasValue)
+                    {
+                        var batch = await _stockBatchRepository.GetAsync(item.StockBatchId.Value);
+                        if (batch.IsColdChain)
+                        {
+                            hasColdChainBatch = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Sadece ilgili orders ile ilişkili ise kontrol ediyoruz;
+                // OrderItems arasında ColdChain true olan batch yoksa sorun yok.
+                if (!hasColdChainBatch) return;
+
+                // Kırılma durumu: sıcaklık null veya <2 veya >8
+                if (temperatureCelsius == null || temperatureCelsius.Value < 2m || temperatureCelsius.Value > 8m)
+                {
+                    throw new UserFriendlyException("Soğuk zincir ihlali (2°C-8°C dışı): Sevkiyat onaylanamaz.");
+                }
+            }
         }
 
         private async Task UpdatePharmacyStockWithRetryAsync(Guid pharmacyId, StockBatch batch, int quantityToAdd, int maxRetries = 3)

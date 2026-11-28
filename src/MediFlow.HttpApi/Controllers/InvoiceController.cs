@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -61,5 +62,12 @@ public class InvoiceController : AbpController
     public Task CancelInvoiceAsync(Guid id)
     {
         return _invoiceAppService.CancelInvoiceAsync(id);
+    }
+
+    [HttpGet("aging")]
+    [Authorize(MediFlowPermissions.InvoicesView)]
+    public Task<List<InvoiceAgingDto>> GetAgingReportAsync()
+    {
+        return _invoiceAppService.GetAgingReportAsync();
     }
 }
