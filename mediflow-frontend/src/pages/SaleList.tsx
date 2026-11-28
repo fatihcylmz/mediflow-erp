@@ -39,7 +39,15 @@ interface SaleItem {
 interface Pharmacy { id: string; name: string; }
 interface Customer { id: string; firstName: string; lastName: string; identityNumber: string; }
 interface Prescription { id: string; ePrescriptionNumber: string; }
-interface StockBatch { id: string; lotNumber: string; drugId: string; expirationDate: string; }
+interface StockBatch {
+  id: string;
+  lotNumber: string;
+  drugId: string;
+  expirationDate: string;
+  // Recall fields
+  isRecalled: boolean;
+  recallReason?: string;
+}
 interface Drug { id: string; name: string; }
 
 export default function SaleList() {

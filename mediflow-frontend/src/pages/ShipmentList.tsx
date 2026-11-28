@@ -36,7 +36,7 @@ interface OrderItem {
   approvedQuantity: number;
 }
 
-interface StockBatch { id: string; lotNumber: string; drugId: string; expirationDate: string; }
+interface StockBatch { id: string; lotNumber: string; drugId: string; expirationDate: string; isRecalled: boolean; recallReason?: string; }
 
 interface Pharmacy { id: string; name: string; }
 interface Order { id: string; orderNumber: string; pharmacyId: string; warehouseId?: string; warehouseName?: string; status: number; }
@@ -392,7 +392,9 @@ export default function ShipmentList() {
 
   // FEFO: sevkiyat kalemlerinde parti sıralaması ve SKT uyarısı
   const shipmentNow = dayjs().startOf('day');
-  const fefoShipmentBatches = [...stockBatches].sort((a, b) => {
+  const fefoShipmentBatches = [...stockBatches]
+    .filter(b => !b.isRecalled) // Geri çağrılan partileri dışla
+    .sort((a, b) => {
     const aExp = a.expirationDate ? dayjs(a.expirationDate).startOf('day') : null;
     const bExp = b.expirationDate ? dayjs(b.expirationDate).startOf('day') : null;
     const aValid = !!aExp && !aExp.isBefore(shipmentNow);

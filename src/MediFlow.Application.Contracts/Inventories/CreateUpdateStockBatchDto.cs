@@ -22,4 +22,7 @@ public class CreateUpdateStockBatchDto
     public int ReservedQuantity { get; set; }
     public string ShelfLocation { get; set; }
     public bool IsQuarantined { get; set; }
+    public string Gtin { get; set; }
+
+    public int MinimumStockLevel { get; set; } = 20;
 }

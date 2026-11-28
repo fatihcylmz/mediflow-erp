@@ -20,6 +20,14 @@ public class StockBatch : FullAuditedAggregateRoot<Guid>
     public  required string ShelfLocation { get; set; } // Örn: "Koridor-A / Raf-3 / Kutu-12" 5")
     public bool IsQuarantined { get; set; }  //Toplatma veya hasar durumunda bu parti satılamaz hale gelir.
 
+    // [İTS DataMatrix & Parti Geri Çağırma] GS1/İTS izlenebilirlik alanları
+    public string Gtin { get; set; } // 14 haneli GTIN barkodu (AI 01)
+    public bool IsRecalled { get; set; } // Bu parti geri çağrıldı mı? (Toplatma)
+    public string RecallReason { get; set; } // Geri çağırma nedeni
+
+    // Minimum stok seviyesi (default: 20) - altına düştüğünde kritik stok uyarısı
+    public int MinimumStockLevel { get; set; } = 20;
+
     // Optimistic concurrency: aynı anda iki kullanıcı stok güncellemeye çalışınca lost update önlenir
     [ConcurrencyCheck]
     [DatabaseGenerated(DatabaseGeneratedOption.Computed)]

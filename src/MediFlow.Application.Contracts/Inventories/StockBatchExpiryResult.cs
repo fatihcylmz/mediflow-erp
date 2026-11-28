@@ -19,6 +19,9 @@ public class StockBatchExpiryResult
     public int ReservedQuantity { get; set; }
     public string ShelfLocation { get; set; }
     public bool IsQuarantined { get; set; }
+    public string Gtin { get; set; }
+    public bool IsRecalled { get; set; }
+    public string RecallReason { get; set; }
     public ExpiryStatus ExpiryStatus { get; set; }
 }
 

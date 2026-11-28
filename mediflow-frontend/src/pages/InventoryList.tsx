@@ -1,13 +1,77 @@
 import { useEffect, useState } from 'react';
-import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Popconfirm, Tag, DatePicker, Row, Col, Drawer, Empty, Tooltip } from 'antd';
+import { Table, Typography, Card, Button, Modal, Form, Input, InputNumber, Select, Switch, Space, Popconfirm, Tag, DatePicker, Row, Col, Drawer, Empty, Tooltip, Alert, Badge } from 'antd';
 import { App } from 'antd';
-import { InboxOutlined, PlusOutlined, EditOutlined, DeleteOutlined, HistoryOutlined, EyeOutlined, ReloadOutlined, SearchOutlined, ClockCircleOutlined } from '@ant-design/icons';
+import { InboxOutlined, PlusOutlined, EditOutlined, DeleteOutlined, HistoryOutlined, EyeOutlined, ReloadOutlined, SearchOutlined, ClockCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
-import { KPICard } from '../components/charts/DashboardCharts';
 import { getExpiryStatus } from '../utils/expiry';
 
 const { Title, Text } = Typography;
+
+// GS1 Application Identifier (AI) ayrıştırma regex'leri
+// Format: (01)GTIN(21)SeriNo(17)SKT(10)PartiNo
+// AI (Application Identifier) numaraları:
+// (01) = GTIN (Global Trade Item Number)
+// (21) = Seri Numarası
+// (17) = SKT (Son Kullanma Tarihi)
+// (10) = Parti Numarası
+const GS1_AI_PATTERNS = {
+  GTIN: /\(01\)(\d{14})/,        // 14 basamaklı GTIN
+  SERIAL: /\(21\)(\d{20})/,      // 20 basamaklı Seri No
+  EXPIRY: /\(17\)(\d{6})/,        // YYMMDD formatında SKT
+  BATCH: /\(10\)(\d{20})/,        // 20 basamaklı Parti No
+};
+
+// GS1 kodundan alanları çıkar
+function parseGS1Code(code: string | null | undefined): { gtin?: string; serial?: string; expiry?: string; batch?: string } | null {
+  if (!code) return null;
+
+  const trimmed = code.trim();
+  const result: { gtin?: string; serial?: string; expiry?: string; batch?: string } = {};
+
+  // GTIN (01)
+  const gtinMatch = trimmed.match(GS1_AI_PATTERNS.GTIN);
+  if (gtinMatch) {
+    result.gtin = gtinMatch[1];
+  }
+
+  // Seri No (21)
+  const serialMatch = trimmed.match(GS1_AI_PATTERNS.SERIAL);
+  if (serialMatch) {
+    result.serial = serialMatch[1];
+  }
+
+  // SKT (17) - YYMMDD -> DD/MM/YYYY
+  const expiryMatch = trimmed.match(GS1_AI_PATTERNS.EXPIRY);
+  if (expiryMatch) {
+    const dateStr = expiryMatch[1];
+    // YYMMDD formatını Parse et
+    const year = '20' + dateStr.substring(0, 2);
+    const month = dateStr.substring(2, 4);
+    const day = dateStr.substring(4, 6);
+    if (parseInt(year) >= 2000 && parseInt(month) >= 1 && parseInt(month) <= 12 && parseInt(day) >= 1 && parseInt(day) <= 31) {
+      result.expiry = `${day}/${month}/${year}`;
+    }
+  }
+
+  // Parti No (10)
+  const batchMatch = trimmed.match(GS1_AI_PATTERNS.BATCH);
+  if (batchMatch) {
+    result.batch = batchMatch[1];
+  }
+
+  // Hiç AI bulunamadıysa null döndür
+  if (!result.gtin && !result.serial && !result.expiry && !result.batch) return null;
+
+  return result;
+}
+
+// GS1 kodu kontrol et - sadece numeric/paren içermeliyiz
+function isValidGS1Format(code: string): boolean {
+  // GS1 kodu (01), (21), (17), (10) AI'lerinin içermesi gerekir
+  // Basit kontrol: parantez ve rakamlar içermeliyiz
+  return /^[0-9()]+$/.test(code);
+}
 
 // - Inventories Domain
 interface StockBatch {
@@ -21,6 +85,9 @@ interface StockBatch {
   reservedQuantity: number;
   shelfLocation: string;
   isQuarantined: boolean;
+  // Recall alanları
+  isRecalled: boolean;
+  recallReason?: string;
 }
 
 interface StockMovementLog {
@@ -112,6 +179,76 @@ export default function InventoryList() {
       expirationDate: record.expirationDate ? dayjs(record.expirationDate) : null
     });
     setIsFormModalVisible(true);
+  };
+
+  // GS1 kodu değiştiğinde otomatik alan doldurma
+  const handleGS1CodeChange = (value: string) => {
+    if (!value) return;
+
+    const parsed = parseGS1Code(value);
+    if (parsed) {
+      // GTIN kısmını ilaç seçimiyle eşleştirme - burada basitçe lotNumber'a alıyoruz
+      // TODO: GTIN ile ilaç eşleştirme API'si varsa entegrasyon yapılmalı
+      form.setFieldsValue({
+        lotNumber: value,
+        // expiry varsa SKT'yi otomatik doldur
+        ...(parsed.expiry && { expirationDate: dayjs(parsed.expiry, 'DD/MM/YYYY') }),
+        // batch varsa lotNumber'a ek olarak tut (veya batch alanını ekle)
+        // TODO: batchNumber alanı varsa güncelle
+      });
+    } else {
+      // GS1 formatı değilse manuel lotNumber olarak tut
+      form.setFieldsValue({ lotNumber: value });
+    }
+  };
+
+  // Admin rolü kontrolü - Recall butonu için
+  const isAdmin = role === 'admin';
+
+  // Recall tetikleyici butonu (Admin-only)
+  const handleRecallBatch = async (batchId: string, batchLot: string) => {
+    try {
+      // Reason modalını açıp kullanıcıdan alıyoruz
+      const reason = window.prompt('Geri çağrı sebebi giriniz:', '');
+      if (reason === null || reason === '') {
+        message.warning('Geri çağrı sebebi zorunludur.');
+        return;
+      }
+
+      const response = await api.post('/api/app/stock-batch/recall', {
+        batchNumber: batchLot,
+        reason
+      });
+
+      if (response.data) {
+        message.success('Parti başarıyla geri çağrıldı.');
+        fetchInitialData();
+      }
+    } catch (error: any) {
+      message.error(error.response?.data?.message || 'Geri çağrı işlemi başarısız.');
+    }
+  };
+
+  // Recall distribütör zinciri modalı
+  const [isRecallModalVisible, setIsRecallModalVisible] = useState<boolean>(false);
+  const [recallDistribution, setRecallDistribution] = useState<Array<{type: 'warehouse' | 'pharmacy', name: string, quantity: number}>>([]);
+  const [recallBatchNumber, setRecallBatchNumber] = useState<string>('');
+
+  const showRecallDistributionModal = async (batchNumber: string) => {
+    setRecallBatchNumber(batchNumber);
+    try {
+      const response = await api.get(`/api/app/stock-batch/distribution?batchNumber=${batchNumber}`);
+      setRecallDistribution(response.data.data?.distribution || []);
+      setIsRecallModalVisible(true);
+    } catch (error: any) {
+      message.error('Dağıtım zinciri yüklenemedi.');
+    }
+  };
+
+  const handleRecallModalClose = () => {
+    setIsRecallModalVisible(false);
+    setRecallDistribution([]);
+    setRecallBatchNumber('');
   };
 
   const handleSave = async (values: any) => {
@@ -295,22 +432,6 @@ export default function InventoryList() {
           </Space>
         }
       >
-        {/* KPI Cards - Modern White Surface */}
-        <Row gutter={[16, 16]} className="mb-6">
-          <Col xs={24} sm={12} lg={6}>
-            <KPICard title="Toplam Lot" value={stockBatches.length} subtitle="lot kaydı" color="#FF7A00" icon={<InboxOutlined />} />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <KPICard title="Toplam Fiziki Stok" value={stockBatches.reduce((sum, b) => sum + b.quantity, 0)} subtitle="kutu" color="#1D4ED8" icon={<InboxOutlined />} />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <KPICard title="Toplam Serbest Stok" value={stockBatches.reduce((sum, b) => sum + (b.quantity - (b.reservedQuantity || 0)), 0)} subtitle="kutu" color="#059669" icon={<InboxOutlined />} />
-          </Col>
-          <Col xs={24} sm={12} lg={6}>
-            <KPICard title="Karantinada" value={stockBatches.filter(b => b.isQuarantined).length} subtitle="lot" color="#DC2626" icon={<ReloadOutlined />} />
-          </Col>
-        </Row>
-
         {isPharmacyOrSales && (
           <Tag color="orange" style={{ borderRadius: 6, marginBottom: 12 }}>
             Sadece kendi eczanenizin stoklarını görüntülüyorsunuz
@@ -386,8 +507,9 @@ export default function InventoryList() {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="lotNumber" label="Lot Numarası" rules={[{ required: true, max: 50 }]}>
-                <Input placeholder="Örn: LOT-2026-01" maxLength={50} showCount />
+              <Form.Item name="lotNumber" label="Karekod / Lot Numarası" rules={[{ required: true, max: 100 }]}>
+                <Input placeholder="GS1 kodu (01)GTIN(21)SeriNo(17)SKT(10)PartiNo veya Lot No" maxLength={100} showCount />
+                <span style={{ fontSize: 11, color: '#64748B', marginLeft: 8, display: 'block' }}>GS1 formatı örneği: (01)1234567890123(21)ABC123(17)261231(10)BATCH001</span>
               </Form.Item>
             </Col>
           </Row>
@@ -434,7 +556,18 @@ export default function InventoryList() {
           pagination={false}
           bordered
           columns={[
-            { title: 'Lot No', dataIndex: 'lotNumber', key: 'lotNumber', render: (t) => <Text strong>{t}</Text> },
+            { title: 'Lot No', dataIndex: 'lotNumber', key: 'lotNumber', render: (text: string, record: StockBatch) => {
+                if (record.isRecalled) {
+                  return (
+                    <Space size={4}>
+                      <Text strong>{text}</Text>
+                      <Badge color="error" text="GERİ ÇAĞRILDI" />
+                    </Space>
+                  );
+                }
+                return <Text strong>{text}</Text>;
+              }
+            },
             {
               title: 'Tedarikçi Firma',
               key: 'supplier',
@@ -498,6 +631,11 @@ export default function InventoryList() {
                   <Popconfirm title="Lotu sil?" onConfirm={async () => { await handleDelete(record.id); setIsDetailDrawerVisible(false); }}>
                     <Button danger size="small" type="text" icon={<DeleteOutlined />} />
                   </Popconfirm>
+                  {isAdmin && !record.isRecalled && (
+                    <Button size="small" danger type="text" icon={<CloseCircleOutlined />} onClick={() => handleRecallBatch(record.id, record.lotNumber)}>
+                      Geri Çağır
+                    </Button>
+                  )}
                 </Space>
               )
             }
@@ -520,6 +658,36 @@ export default function InventoryList() {
           { title: 'Açıklama', dataIndex: 'description', key: 'description' }
         ]} rowKey="id" size="small" loading={loadingMovements} pagination={false} bordered />
       </Drawer>
+
+      {/* GERİ ÇAĞRI DAĞITIM MODALI */}
+      <Modal
+        title={recallBatchNumber ? `${recallBatchNumber} - Dağıtım Zinciri ve Geri Çağrı Bilgileri` : 'Geri Çağrı Bilgisi'}
+        open={isRecallModalVisible}
+        onCancel={handleRecallModalClose}
+        width={700}
+        footer={[<Button key="close" onClick={handleRecallModalClose}>Kapat</Button>]}
+      >
+        <Card size="small" style={{ marginBottom: 16 }}>
+          <div className="flex items-center justify-between mb-4">
+            <Text strong>Parti No:</Text>
+            <Text strong>{recallBatchNumber}</Text>
+          </div>
+          <div className="flex items-center gap-4 mb-4">
+            <Tag color="error">Geri Çağrıldı</Tag>
+          </div>
+          <div style={{ fontSize: 14, color: '#64748B' }}>Dağıtım Zinciri: Tedarikçi → Depo → Eczane</div>
+          <Table
+            dataSource={recallDistribution}
+            columns={[
+              { title: 'Tür', dataIndex: 'type', key: 'type', render: (t: string) => t === 'warehouse' ? <Tag>Depo</Tag> : <Tag>Eczane</Tag> },
+              { title: 'İsim', dataIndex: 'name', key: 'name' },
+              { title: 'Miktar', dataIndex: 'quantity', key: 'quantity', render: (q: number) => <Text strong>{q} Kutu</Text> }
+            ]}
+            pagination={false}
+            locale={{ emptyText: <Text type="secondary">Dağıtım bilgisi bulunamadı.</Text> }}
+          />
+        </Card>
+      </Modal>
     </div>
   );
 }

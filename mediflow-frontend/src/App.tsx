@@ -638,6 +638,7 @@ function PharmacyPages({ page }: PageProps) {
     case 'sales': return <SaleList />;
     case 'returns': return <ReturnList />;
     case 'payments': return <PaymentTransactionList />;
+    case 'inventories': return <InventoryList />;
     default: return <PharmacyDashboard />;
   }
 }
@@ -657,6 +658,7 @@ function WarehousePages({ page }: PageProps) {
     case 'warehouses': return <WarehouseList />;
     case 'shipments': return <ShipmentList />;
     case 'returns': return <ReturnList />;
+    case 'inventories': return <InventoryList />;
     default: return <WarehouseDashboard />;
   }
 }

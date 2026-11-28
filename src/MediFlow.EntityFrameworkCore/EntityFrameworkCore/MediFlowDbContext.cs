@@ -156,6 +156,8 @@ using MediFlow.Payment;
                 b.ConfigureByConvention();
                 b.Property(x => x.LotNumber).IsRequired().HasMaxLength(50);
                 b.Property(x => x.ShelfLocation).HasMaxLength(100); // Koridor-A/Raf-3 için uygun uzunluk
+                b.Property(x => x.Gtin).HasMaxLength(14); // 14 haneli GTIN
+                b.Property(x => x.RecallReason).HasMaxLength(500); // Geri çağırma nedeni
 
                 // İlişkiler ve Zorunlu Alanlar (Mandatory Foreign Keys)
                 b.HasOne<Drug>().WithMany().HasForeignKey(x => x.DrugId).IsRequired();
@@ -170,6 +172,8 @@ using MediFlow.Payment;
                 b.HasIndex(x => x.WarehouseId);
                 b.HasIndex(x => x.SupplierId);
                 b.HasIndex(x => new { x.DrugId, x.ExpirationDate }); // FIFO optimizasyonu
+                b.HasIndex(x => x.IsRecalled); // Geri çağırma filtresi
+                b.HasIndex(x => x.Gtin); // GTIN barkod araması
             });
 
             builder.Entity<StockMovementLog>(b =>

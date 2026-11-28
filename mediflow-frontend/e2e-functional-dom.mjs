@@ -14,13 +14,16 @@ const log = (name, ok, detail) => {
 
 const browser = await chromium.launch({ headless: true });
 
+// Updated ROLES with inventory pages for each role
 const ROLES = [
   { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin' },
   { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy' },
   { user: 'depo_ayse', pass: 'Warehouse123!', role: 'warehouse', path: '/warehouse' },
   { user: 'tedarikci_mustafa', pass: 'Supplier123!', role: 'supplier', path: '/supplier/orders' },
-  // Inventory pages (admin only has full envanter, pharmacy/warehouse redirect to dashboard)
+  // Inventory pages for role-specific checks (admin gets full, others redirect to dashboard)
   { user: 'admin_mehmet', pass: 'Admin123!', role: 'admin', path: '/admin/inventories' },
+  { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy/inventories' },
+  { user: 'depo_ayse', pass: 'Warehouse123!', role: 'warehouse', path: '/warehouse/inventories' },
   // Sales modal test (pharmacy)
   { user: 'eczane_ahmet', pass: 'Pharmacy123!', role: 'pharmacy', path: '/pharmacy/sales', modal: true },
   // Shipment modal test (warehouse) - but shipment detail modal is not same FEFO flow; skip for now
@@ -146,6 +149,94 @@ const DOM_ASSERTIONS = {
     }
     return { pass, details };
   },
+
+  // 8. Envanter sayfaları dashboard'a düşmemeli (InventoryList açılmalı)
+  checkInventoryPageNotDashboard: async (page, role) => {
+    let pass = true; let details = '';
+
+    // Dashboard card'ları var mı? Dashboard sayfası KPI kartları içerir.
+    // NOT: Envanter sayfasının kendi tablo başlıkları ("Toplam Fiziki Stok" vb.) de bu textleri
+    // içerir; KPI kartları tablo barındırmaz, envanter Card tablo içerir → table içerikli card'ları sayma.
+    const dashboardKPIs = await page.$$eval('.ant-card', cards => cards.filter(c => {
+      const text = c.textContent || '';
+      const isKpi = text.includes('Toplam Lot') || text.includes('Toplam Fiziki Stok') ||
+             text.includes('Toplam Serbest Stok') || text.includes('Karantinada');
+      return isKpi && !c.querySelector('table');
+    }).length);
+
+    // Envanter sayfası: MIAD RİSK ÖZETİ kartları var mı? (sayfa kendi Card'ı içinde 3 risk kartı render eder;
+    // dış Card text'leri de içerir → yalnızca iç içe başka kart BARINDIRMAYAN en-iç kartları say)
+    const inventoryTable = await page.$$eval('table', tables => tables.length);
+    const expiryRiskCards = await page.$$eval('.ant-card', cards => cards.filter(c => {
+      const text = c.textContent || '';
+      const hasRisk = text.includes('Miadı Dolan') || text.includes('30 Gün Kritik') || text.includes('90 Gün Yaklaşan');
+      return hasRisk && !c.querySelector('.ant-card');
+    }).length);
+
+    details += `dashboardKPIs=${dashboardKPIs}; inventoryTable=${inventoryTable}; expiryRiskCards=${expiryRiskCards}; `;
+
+    // Eczane/Depo rolü için: Dashboard KPI'ları yok olmalı, Inventory tablo ve SKT kartları var olmalı
+    if (role === 'pharmacy' || role === 'warehouse') {
+      if (dashboardKPIs > 0) pass = false;
+      if (inventoryTable === 0) pass = false;
+      if (expiryRiskCards !== 3) pass = false;
+    }
+    // Admin için: Envanter sayfası dashboard'a düşmesin (tam envanter görsün)
+    if (role === 'admin') {
+      if (inventoryTable === 0) pass = false;
+    }
+
+    return { pass, details };
+  },
+
+  // 9. ShipmentItem POST 200/403 test
+  checkShipmentItemPOST: async (page, role, context) => {
+    let pass = true; let details = '';
+
+    // Admin role'u shipment-item POST 200 almalı
+    if (role === 'admin') {
+      const apiResponse = await page.request.post(`${BASE.replace('5173', '5000')}/api/app/shipment-item`, {
+        data: {
+          shipmentId: "E2E-TEMP-001", // dummy ID
+          stockBatchId: "E2E-TEMP-002", // dummy ID
+          quantity: 1
+        }
+      });
+
+      const status = apiResponse.status();
+      const responseText = await apiResponse.text();
+
+      details += `status=${status}; `;
+
+      if (status === 200 || status === 201) {
+        details += `created=OK`;
+        pass = true;
+      } else {
+        // 404 ve 400 beklenebilir (geçersiz ID'ler) ama 403 olmamalı
+        if (status === 403) {
+          details += `403=FAIL (unexpected)`;
+          pass = false;
+        } else {
+          details += `other=${status}`;
+          pass = true; // 404/400 expected for invalid IDs
+        }
+      }
+    }
+
+    return { pass, details };
+  }
+};
+
+// Clean up temp data - delete if exists
+const cleanupTempData = async (page, context) => {
+  try {
+    const response = await page.request.delete(`${BASE.replace('5173', '5000')}/api/app/test/cleanup`);
+    if (response.ok()) {
+      console.log('Cleanup successful');
+    }
+  } catch (e) {
+    console.log('Cleanup failed (ignoring):', e.message);
+  }
 };
 
 for (const r of ROLES) {
@@ -200,6 +291,10 @@ for (const r of ROLES) {
   if (r.path.includes('/inventories')) {
     const ers = await DOM_ASSERTIONS.checkExpiryRiskSummary(page);
     log(`${r.role}:expiry-risk-summary`, ers.pass, ers.details);
+
+    // NEW: Inventory page should not redirect to dashboard
+    const invCheck = await DOM_ASSERTIONS.checkInventoryPageNotDashboard(page, r.role);
+    log(`${r.role}:inventory-not-dashboard`, invCheck.pass, invCheck.details);
   }
 
   // 2) SaleList modal: FEFO + expired disabled
@@ -223,8 +318,17 @@ for (const r of ROLES) {
     }
   }
 
+  // 3) ShipmentItem POST test (admin only)
+  if (r.role === 'admin') {
+    const shipCheck = await DOM_ASSERTIONS.checkShipmentItemPOST(page, r.role, ctx);
+    log(`${r.role}:shipment-item-post`, shipCheck.pass, shipCheck.details);
+  }
+
   await ctx.close();
 }
+
+// Cleanup after all tests
+await cleanupTempData();
 
 await browser.close();
 
