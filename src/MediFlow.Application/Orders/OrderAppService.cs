@@ -130,13 +130,20 @@ namespace MediFlow.Orders
                     query = query.Where(o => o.WarehouseId == warehouse.Id);
                 }
             }
-            // Tedarikçi rolü: yalnızca kendi deposuna gelen siparişler
-            else if (role == "Supplier" && !string.IsNullOrEmpty(warehouseName))
+            // Tedarikçi rolü: kendi deposuna gelen + depotu belirtilmemiş (NULL) bekleyen siparişler (B2B portalı)
+            else if (role == "Supplier")
             {
-                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
-                if (warehouse != null)
+                if (!string.IsNullOrEmpty(warehouseName))
                 {
-                    query = query.Where(o => o.WarehouseId == warehouse.Id);
+                    var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
+                    if (warehouse != null)
+                    {
+                        query = query.Where(o => o.WarehouseId == warehouse.Id || o.WarehouseId == null);
+                    }
+                }
+                else
+                {
+                    query = query.Where(o => o.WarehouseId == null);
                 }
             }
 

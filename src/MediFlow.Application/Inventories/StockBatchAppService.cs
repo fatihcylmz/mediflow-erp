@@ -97,8 +97,9 @@ public class StockBatchAppService : CrudAppService<
                     var all = await Repository.GetListAsync(b => lotNumbers.Contains(b.LotNumber));
                     return new PagedResultDto<StockBatchDto>(all.Count, ObjectMapper.Map<List<StockBatch>, List<StockBatchDto>>(all));
                 }
-                // Eczaneye atanmış lot yoksa boş dön
-                return new PagedResultDto<StockBatchDto>(0, new List<StockBatchDto>());
+                // Eczaneye atanmış lot yoksa: FEFO modalı için tüm batch'leri dön (B2B satış akışı)
+                var allBatches = await Repository.GetListAsync();
+                return new PagedResultDto<StockBatchDto>(allBatches.Count, ObjectMapper.Map<List<StockBatch>, List<StockBatchDto>>(allBatches));
             }
             // Eşleşen eczane bulunamadı: fail-closed, boş sonuç
             return new PagedResultDto<StockBatchDto>(0, new List<StockBatchDto>());
