@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
@@ -13,11 +15,16 @@ namespace MediFlow.Services;
 /// Rol bazlı veri kapsamı (row-level scoping) yardımcı servisi.
 ///
 /// - Admin / Supplier      : kapsam yok (null) — sınırsız erişim
-/// - PharmacyAdmin / Sales : yalnızca kendi eczanesi (kullanıcının ExtraProperties["PharmacyName"])
-/// - WarehouseAdmin        : yalnızca kendi deposu (kullanıcının ExtraProperties["WarehouseName"])
+/// - PharmacyAdmin / Sales : yalnızca kendi eczanesi (kullanıcının ExtraProperties)
+/// - WarehouseAdmin        : yalnızca kendi deposu (kullanıcının ExtraProperties)
 ///
 /// Eşleşen kurum bulunamazsa Guid.Empty döner: bu, kullanıcının hiçbir kayda
 /// erişememesi anlamına gelir (fail-closed).
+///
+/// NOT: Bu host'un JWT token'ı rolleri Microsoft claim tipiyle
+/// (ClaimTypes.Role / ClaimTypes.NameIdentifier) taşır; ABP'nin ICurrentUser
+/// .Roles/.Id özellikleri bu token ile doldurulmaz. Bu yüzden roller ve
+/// kullanıcı kimliği, JWT claim'lerinden (ICurrentUser.FindClaim) okunur.
 /// </summary>
 public class UserScopeService : ITransientDependency
 {
@@ -38,20 +45,32 @@ public class UserScopeService : ITransientDependency
         _warehouseRepository = warehouseRepository;
     }
 
-    public bool IsAdmin() => _currentUser.Roles != null && _currentUser.Roles.Contains("Admin");
+    public bool IsAdmin() => HasRole("Admin");
 
-    public bool IsSupplier() => _currentUser.Roles != null && _currentUser.Roles.Contains("Supplier");
+    public bool IsSupplier() => HasRole("Supplier");
 
-    public bool HasPharmacyRole() => _currentUser.Roles != null &&
-        (_currentUser.Roles.Contains("PharmacyAdmin") || _currentUser.Roles.Contains("Sales"));
+    public bool HasPharmacyRole() => HasRole("PharmacyAdmin") || HasRole("Sales");
 
-    public bool HasWarehouseRole() => _currentUser.Roles != null &&
-        _currentUser.Roles.Contains("WarehouseAdmin");
+    public bool HasWarehouseRole() => HasRole("WarehouseAdmin");
+
+    private bool HasRole(string role)
+    {
+        // JWT rolleri hem ClaimTypes.Role (uzun URI) hem de kısa "role" tipiyle taşınabilir
+        var roleValue = _currentUser.FindClaim(ClaimTypes.Role)?.Value
+            ?? _currentUser.FindClaim("role")?.Value;
+        return roleValue == role;
+    }
 
     /// <summary>
     /// Güncel kullanıcının eczane kapsamı (PharmacyId).
     /// Admin/Supplier/Tedarikçi için null; eczane rolleri için eczane GUID'u;
     /// kurum eşleşmesi yoksa Guid.Empty (erişim kapalı).
+    ///
+    /// Çözüm sırası (deterministik):
+    /// 1) Kullanıcının PharmacyGln ExtraProperty'si var ise GLN ile kesin eşleşme
+    ///    (aynı adı taşıyan birden fazla eczane olabileceği için en doğru çözüm).
+    /// 2) Yoksa PharmacyName ile eşleşme; adı aynı olan birden fazla eczane
+    ///    varsa en eski kayıt (CreationTime) seçilir — belirsizlik ortadan kalkar.
     /// </summary>
     public async Task<Guid?> GetPharmacyScopeAsync()
     {
@@ -65,14 +84,28 @@ public class UserScopeService : ITransientDependency
             return null;
         }
 
+        // 1) GLN ile kesin çözüm (öncelikli)
+        var gln = await GetUserExtraPropertyAsync("PharmacyGln");
+        if (!string.IsNullOrWhiteSpace(gln))
+        {
+            var byGln = await _pharmacyRepository.FirstOrDefaultAsync(p => p.GLN == gln);
+            if (byGln != null)
+            {
+                return byGln.Id;
+            }
+        }
+
+        // 2) Ad ile çözüm — aynı ada sahip birden fazla eczane varsa en eski kayıt seçilir
         var pharmacyName = await GetUserExtraPropertyAsync("PharmacyName");
         if (string.IsNullOrWhiteSpace(pharmacyName))
         {
             return Guid.Empty;
         }
 
-        var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
-        return pharmacy?.Id ?? Guid.Empty;
+        var byName = (await _pharmacyRepository.GetListAsync(p => p.Name == pharmacyName))
+            .OrderBy(p => p.CreationTime)
+            .FirstOrDefault();
+        return byName?.Id ?? Guid.Empty;
     }
 
     /// <summary>
@@ -104,12 +137,20 @@ public class UserScopeService : ITransientDependency
 
     private async Task<string> GetUserExtraPropertyAsync(string key)
     {
-        if (_currentUser.Id == null)
+        // JWT token'ı kullanıcı kimliğini ClaimTypes.NameIdentifier claim'inde taşır
+        var idValue = _currentUser.FindClaim(ClaimTypes.NameIdentifier)?.Value
+            ?? _currentUser.FindClaim("nameid")?.Value;
+        if (string.IsNullOrWhiteSpace(idValue))
         {
             return null;
         }
 
-        var user = await _userManager.FindByIdAsync(_currentUser.Id.Value.ToString());
+        var user = await _userManager.FindByIdAsync(idValue);
+        if (user == null)
+        {
+            return null;
+        }
+
         return user.ExtraProperties.TryGetValue(key, out var value) ? value?.ToString() : null;
     }
 }

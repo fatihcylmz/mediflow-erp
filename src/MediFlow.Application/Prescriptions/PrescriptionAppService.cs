@@ -41,6 +41,11 @@ public class PrescriptionAppService : CrudAppService<
         }
 
         // Fail-closed: Guid.Empty kapsamda hiçbir sonuç döndürülmez
+        if (pharmacyScope.Value == Guid.Empty)
+        {
+            return new PagedResultDto<PrescriptionDto>(0, new List<PrescriptionDto>());
+        }
+
         var all = await Repository.GetListAsync(p => p.PharmacyId == pharmacyScope.Value);
 
         var paged = all
@@ -65,9 +70,13 @@ public class PrescriptionAppService : CrudAppService<
         var dto = await base.GetAsync(id);
 
         var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
-        if (pharmacyScope.HasValue && dto.PharmacyId != pharmacyScope.Value)
+        if (pharmacyScope.HasValue)
         {
-            throw new UserFriendlyException("Bu reçeteye erişme yetkiniz bulunmuyor.");
+            // Fail-closed: kapsam çözümlenemezse (Guid.Empty) hiçbir reçeteye erişim yok
+            if (pharmacyScope.Value == Guid.Empty || dto.PharmacyId != pharmacyScope.Value)
+            {
+                throw new UserFriendlyException("Bu reçeteye erişme yetkiniz bulunmuyor.");
+            }
         }
 
         await FillPharmacyNameAsync(dto);

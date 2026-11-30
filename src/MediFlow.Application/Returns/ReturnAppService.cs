@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
@@ -16,6 +17,7 @@ using MediFlow.Pharmacies;
 using MediFlow.Services;
 using MediFlow.Invoices;
 using MediFlow.Warehouses;
+using MediFlow.Shipments;
 
 using MediFlow.Permissions;
 
@@ -35,7 +37,10 @@ public class ReturnAppService : CrudAppService<
     private readonly IRepository<PharmacyStock, Guid> _pharmacyStockRepository;
     private readonly IRepository<InvoiceItem, Guid> _invoiceItemRepository;
     private readonly IRepository<Pharmacy, Guid> _pharmacyRepository;
+    private readonly IRepository<Invoice, Guid> _invoiceRepository;
+    private readonly IRepository<Shipment, Guid> _shipmentRepository;
     private readonly PriceValidationService _priceValidationService;
+    private readonly UserScopeService _userScopeService;
 
     public ReturnAppService(
         IRepository<Return, Guid> repository,
@@ -46,7 +51,10 @@ public class ReturnAppService : CrudAppService<
         IRepository<PharmacyStock, Guid> pharmacyStockRepository,
         IRepository<InvoiceItem, Guid> invoiceItemRepository,
         IRepository<Pharmacy, Guid> pharmacyRepository,
-        PriceValidationService priceValidationService) : base(repository)
+        IRepository<Invoice, Guid> invoiceRepository,
+        IRepository<Shipment, Guid> shipmentRepository,
+        PriceValidationService priceValidationService,
+        UserScopeService userScopeService) : base(repository)
     {
         _returnItemRepository = returnItemRepository;
         _stockBatchRepository = stockBatchRepository;
@@ -55,33 +63,29 @@ public class ReturnAppService : CrudAppService<
         _pharmacyStockRepository = pharmacyStockRepository;
         _invoiceItemRepository = invoiceItemRepository;
         _pharmacyRepository = pharmacyRepository;
+        _invoiceRepository = invoiceRepository;
+        _shipmentRepository = shipmentRepository;
         _priceValidationService = priceValidationService;
+        _userScopeService = userScopeService;
     }
 
+    // Eczane kapsamı: PharmacyAdmin/Sales yalnızca kendi eczanesinin iadelerini görür.
+    // Fail-closed: kurum çözümlenemezse (Guid.Empty) hiçbir kayıt dönmez.
     public override async Task<PagedResultDto<ReturnDto>> GetListAsync(PagedAndSortedResultRequestDto input)
     {
-        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
-        Console.WriteLine($"[ReturnAppService] User Role: {role}");
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
 
         var query = await Repository.GetQueryableAsync();
 
-        // Depo rolü: yalnızca kendi deposuna ait iadeler
-        if (role == "WarehouseAdmin")
+        if (_userScopeService.HasPharmacyRole())
         {
-            // Return entity'sinde WarehouseId yok, PharmacyId var.
-            // Depo kullanıcısı tüm iadeleri görebilir (veri kapsamı filtresi uygulanmaz).
-        }
-        // Eczacı rolü: yalnızca kendi eczanesine ait iadeler
-        else if (role == "PharmacyAdmin")
-        {
-            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
-            if (!string.IsNullOrEmpty(pharmacyName))
+            if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
             {
-                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
-                if (pharmacy != null)
-                {
-                    query = query.Where(o => o.PharmacyId == pharmacy.Id);
-                }
+                query = query.Where(o => o.PharmacyId == pharmacyScope.Value);
+            }
+            else
+            {
+                query = query.Where(o => false);
             }
         }
 
@@ -94,6 +98,105 @@ public class ReturnAppService : CrudAppService<
             result.Add(await populateNames(dto));
         }
         return new PagedResultDto<ReturnDto>(total, result);
+    }
+
+    public override async Task<ReturnDto> GetAsync(Guid id)
+    {
+        var dto = await base.GetAsync(id);
+
+        // Eczane izolasyonu: kapsam dışı iadeye erişim engellenir (fail-closed)
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (!pharmacyScope.HasValue || pharmacyScope.Value == Guid.Empty ||
+                dto.PharmacyId != pharmacyScope.Value)
+            {
+                throw new AbpAuthorizationException("Bu iade kaydına erişme yetkiniz bulunmuyor.");
+            }
+        }
+
+        await populateNames(dto);
+        return dto;
+    }
+
+    public override async Task<ReturnDto> CreateAsync(CreateUpdateReturnDto input)
+    {
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+
+        // Eczane rolleri yalnızca kendi eczanesine ait, teslim edilmiş faturalara iade açabilir
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (!pharmacyScope.HasValue || pharmacyScope.Value == Guid.Empty)
+            {
+                throw new AbpAuthorizationException("Eczane kapsamı çözümlenemedi, iade kaydı oluşturulamaz.");
+            }
+
+            input.PharmacyId = pharmacyScope.Value;
+            await EnsureReturnableInvoiceAsync(input.InvoiceId, pharmacyScope.Value);
+        }
+
+        return await base.CreateAsync(input);
+    }
+
+    public override async Task<ReturnDto> UpdateAsync(Guid id, CreateUpdateReturnDto input)
+    {
+        // Kapsam kontrolü GetAsync üzerinden geçer (fail-closed)
+        var existing = await GetAsync(id);
+
+        // Eczane rolü iadeyi başka eczaneye taşıyamaz ve başka faturaya bağlayamaz
+        if (_userScopeService.HasPharmacyRole())
+        {
+            var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+            input.PharmacyId = pharmacyScope.Value;
+            if (input.InvoiceId != existing.InvoiceId)
+            {
+                await EnsureReturnableInvoiceAsync(input.InvoiceId, pharmacyScope.Value);
+            }
+            else
+            {
+                input.InvoiceId = existing.InvoiceId;
+            }
+        }
+
+        return await base.UpdateAsync(id, input);
+    }
+
+    public override async Task DeleteAsync(Guid id)
+    {
+        // Kapsam dışı iade silinemez (GetAsync fail-closed kontrolü)
+        await GetAsync(id);
+        await base.DeleteAsync(id);
+    }
+
+    /// <summary>
+    /// İade açılacak faturanın eczaneye ait olduğunu ve ilgili sevkiyatın
+    /// teslim edilmiş (Delivered) olduğunu doğrular. Aksi halde yetki hatası verir.
+    /// </summary>
+    private async Task EnsureReturnableInvoiceAsync(Guid invoiceId, Guid pharmacyScope)
+    {
+        var invoice = await _invoiceRepository.FirstOrDefaultAsync(i => i.Id == invoiceId);
+        if (invoice == null)
+        {
+            throw new UserFriendlyException("Seçilen fatura bulunamadı.");
+        }
+        if (invoice.PharmacyId != pharmacyScope)
+        {
+            throw new AbpAuthorizationException("Yalnızca kendi eczanenize ait faturalara iade açabilirsiniz.");
+        }
+
+        // Faturanın bağlı sevkiyatı teslim edilmiş olmalı (teslim edilmemiş sevkiyata iade açılamaz)
+        if (invoice.ShipmentId != Guid.Empty)
+        {
+            var shipment = await _shipmentRepository.FirstOrDefaultAsync(s => s.Id == invoice.ShipmentId);
+            if (shipment == null || shipment.PharmacyId != pharmacyScope)
+            {
+                throw new AbpAuthorizationException("İade yalnızca kendi eczanenize teslim edilmiş sevkiyatlar için açılabilir.");
+            }
+            if (shipment.Status < ShipmentStatus.Delivered)
+            {
+                throw new UserFriendlyException("Teslim edilmemiş sevkiyata iade açılamaz. Önce sevkiyat teslim edilmelidir.");
+            }
+        }
     }
 
     /// <summary>

@@ -27,6 +27,12 @@ import AdminLayout from './layouts/AdminLayout';
 import PharmacyLayout from './layouts/PharmacyLayout';
 import SupplierLayout from './layouts/SupplierLayout';
 import WarehouseLayout from './layouts/WarehouseLayout';
+import PharmacyOrders from './pages/pharmacy/PharmacyOrders';
+import PharmacyPrescriptions from './pages/pharmacy/PharmacyPrescriptions';
+import PharmacyPosSales from './pages/pharmacy/PharmacyPosSales';
+import PharmacyPayments from './pages/pharmacy/PharmacyPayments';
+import PharmacyReturns from './pages/pharmacy/PharmacyReturns';
+import PharmacyInventory from './pages/pharmacy/PharmacyInventory';
 import { mediflowTheme } from './config/theme';
 import { TrendChart, DonutChart, FunnelChart, KPICard } from './components/charts/DashboardCharts';
 
@@ -633,12 +639,12 @@ function AdminPages({ page }: PageProps) {
 
 function PharmacyPages({ page }: PageProps) {
   switch (page) {
-    case 'orders': return <OrderList />;
-    case 'prescriptions': return <PrescriptionList />;
-    case 'sales': return <SaleList />;
-    case 'returns': return <ReturnList />;
-    case 'payments': return <PaymentTransactionList />;
-    case 'inventories': return <InventoryList />;
+    case 'orders': return <PharmacyOrders />;
+    case 'prescriptions': return <PharmacyPrescriptions />;
+    case 'sales': return <PharmacyPosSales />;
+    case 'returns': return <PharmacyReturns />;
+    case 'payments': return <PharmacyPayments />;
+    case 'inventories': return <PharmacyInventory />;
     default: return <PharmacyDashboard />;
   }
 }

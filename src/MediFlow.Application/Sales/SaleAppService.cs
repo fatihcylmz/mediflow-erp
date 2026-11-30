@@ -74,9 +74,13 @@ public class SaleAppService : CrudAppService<
         var dto = await base.GetAsync(id);
 
         var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
-        if (pharmacyScope.HasValue && dto.PharmacyId != pharmacyScope.Value)
+        if (pharmacyScope.HasValue)
         {
-            throw new UserFriendlyException("Bu satışa erişme yetkiniz bulunmuyor.");
+            // Fail-closed: kapsam çözümlenemezse (Guid.Empty) hiçbir satışa erişim yok
+            if (pharmacyScope.Value == Guid.Empty || dto.PharmacyId != pharmacyScope.Value)
+            {
+                throw new UserFriendlyException("Bu satışa erişme yetkiniz bulunmuyor.");
+            }
         }
 
         return dto;
@@ -91,7 +95,14 @@ public class SaleAppService : CrudAppService<
             return await base.GetListAsync(input);
         }
 
-        // Eczane rolleri: yalnızca kendi eczanesinin satışlarını görür (fail-closed: Guid.Empty = sonuç yok)
+        // Eczane rolleri: yalnızca kendi eczanesinin satışlarını görür
+        // Fail-closed: Guid.Empty kapsamda hiçbir satış dönmez
+        // (seed'deki B2B kayıtları Guid.Empty PharmacyId kullanır, sızıntıyı önlemek için)
+        if (pharmacyScope.Value == Guid.Empty)
+        {
+            return new PagedResultDto<SaleDto>(0, new List<SaleDto>());
+        }
+
         var allSales = await Repository.GetListAsync(s => s.PharmacyId == pharmacyScope.Value);
 
         var pagedSales = allSales
@@ -116,6 +127,10 @@ public class SaleAppService : CrudAppService<
         var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
         if (pharmacyScope.HasValue)
         {
+            if (pharmacyScope.Value == Guid.Empty)
+            {
+                throw new UserFriendlyException("Eczane kapsamı çözümlenemedi, satış işlemi yapılamıyor.");
+            }
             input.PharmacyId = pharmacyScope.Value;
         }
 

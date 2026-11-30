@@ -11,4 +11,9 @@ public class PharmacyStockDto : FullAuditedEntityDto<Guid>
     public string LotNumber { get; set; }
     public DateTime ExpirationDate { get; set; }
     public int Quantity { get; set; }
+
+    // [Zenginleştirme] Eczane raf envanter detayı: ilaç adı, tedarikçi adı, eczane adı
+    public string? DrugName { get; set; }
+    public string? SupplierName { get; set; }
+    public string? PharmacyName { get; set; }
 }

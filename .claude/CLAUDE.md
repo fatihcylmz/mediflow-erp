@@ -6,7 +6,7 @@ Bu dosya projeye özel orkestratör kılavuzudur. Ana oturum doğrudan kod yazma
 ## 4 Rol Mimarlığı
 | Rol | Kullanıcı | Görev |
 |-----|-----------|-------|
-| Admin | `admin_mehmet` | Tam yetkili sistem yöneticisi. Mevcut ekranlar ve grafikler bozulmamalı. |
+| Admin | `admin` | Tam yetkili sistem yöneticisi. Mevcut ekranlar ve grafikler bozulmamalı. |
 | Pharmacy | `eczane_ahmet` | Eczane yöneticisi (Kadıköy Şifa Eczanesi). `"Eczane Seçin"` dropdown'ı DOM'da olmamalı; sabit rozet kullanmalı; sadece kendi `PharmacyId` kayıtlarını görmeli. |
 | Warehouse | `depo_ayse` | Depo yöneticisi (Ana Lojistik Dağıtım Merkezi). `"Hangi Depo?"` dropdown'ı DOM'da olmamalı; `Yeni Sevkiyat → İlgili Sipariş` dahil sadece kendi `WarehouseId` kayıtlarını görmeli. İadeler ekranında salt-okunur. |
 | Supplier | `tedarikci_mustafa` | Tedarikçi. `Siparişler` ekranında gerçek depo adı + `Onayla`/`Reddet`/`Sevkiyat Oluştur` butonları çalışmalı. `Faturalar` ekranında `Alıcı Depo` adı + `PDF / Görüntüle` (A4 modal) çalışmalı. |

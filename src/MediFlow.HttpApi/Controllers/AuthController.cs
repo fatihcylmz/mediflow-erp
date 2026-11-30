@@ -129,6 +129,9 @@ public class AuthController : ControllerBase
         foreach (var roleName in roles)
         {
             claims.Add(new Claim(ClaimTypes.Role, roleName));
+            // ABP ICurrentUser.Roles kısa "role" tipini okur; UserScopeService dahil
+            // servisler bu claim'e dayanır. Her iki tip de eklenir.
+            claims.Add(new Claim("role", roleName));
         }
 
         // Add permission claims from AbpRoleClaims for each role the user belongs to.

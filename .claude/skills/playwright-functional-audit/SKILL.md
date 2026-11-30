@@ -1,3 +1,8 @@
+---
+name: playwright-functional-audit
+description: MediFlow ERP için Playwright DOM-fonksiyonel denetim protokolü — yalnızca HTTP 200'a bakmak yasak, tüm modal/buton/tablo/kurum-adı sızıntıları DOM'da tek tek assert edilir.
+---
+
 # Playwright Fonksiyonel Denetim Skill
 
 ## Kural: HTTP 200 YASAKTIR

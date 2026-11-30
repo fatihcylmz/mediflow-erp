@@ -16,6 +16,7 @@ public class CreateUpdateOrderDto
 
     public DateTime OrderDate { get; set; }
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
+    public OrderDirection Direction { get; set; } = OrderDirection.PharmacyToWarehouse;
     public string Notes { get; set; }
 
     /// <summary>

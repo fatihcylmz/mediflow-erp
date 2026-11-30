@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
@@ -12,6 +13,8 @@ using Volo.Abp.Domain.Entities;
 using MediFlow.Payment;
 using MediFlow.Application.Contracts.Payment;
 using MediFlow.Invoices;
+using MediFlow.Sales;
+using MediFlow.Services;
 using MediFlow.Warehouses;
 using MediFlow.Suppliers;
 
@@ -22,21 +25,27 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     private readonly IRepository<PaymentMethod, Guid> _paymentMethodRepository;
     private readonly IRepository<PaymentTransaction, Guid> _paymentTransactionRepository;
     private readonly IRepository<Invoice, Guid> _invoiceRepository;
+    private readonly IRepository<Sale, Guid> _saleRepository;
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
     private readonly IRepository<Supplier, Guid> _supplierRepository;
+    private readonly UserScopeService _userScopeService;
 
     public PaymentAppService(
         IRepository<PaymentMethod, Guid> paymentMethodRepository,
         IRepository<PaymentTransaction, Guid> paymentTransactionRepository,
         IRepository<Invoice, Guid> invoiceRepository,
+        IRepository<Sale, Guid> saleRepository,
         IRepository<Warehouse, Guid> warehouseRepository,
-        IRepository<Supplier, Guid> supplierRepository)
+        IRepository<Supplier, Guid> supplierRepository,
+        UserScopeService userScopeService)
     {
         _paymentMethodRepository = paymentMethodRepository;
         _paymentTransactionRepository = paymentTransactionRepository;
         _invoiceRepository = invoiceRepository;
+        _saleRepository = saleRepository;
         _warehouseRepository = warehouseRepository;
         _supplierRepository = supplierRepository;
+        _userScopeService = userScopeService;
     }
 
     // CRUD Operations - PaymentMethod
@@ -101,6 +110,19 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     [UnitOfWork]
     public async Task<PaymentTransactionDto> CreatePaymentTransactionAsync(CreateUpdatePaymentTransactionDto input)
     {
+        // Eczane izolasyonu: PharmacyAdmin/Sales yalnızca kendi eczanesinin faturalarına
+        // veya satışlarına ödeme kaydı açabilir
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (!pharmacyScope.HasValue || pharmacyScope.Value == Guid.Empty)
+            {
+                throw new AbpAuthorizationException("Eczane kapsamı çözümlenemedi, ödeme kaydı oluşturulamaz.");
+            }
+
+            await EnsurePharmacyOwnsAsync(input.InvoiceId, input.SaleId, pharmacyScope.Value);
+        }
+
         // Fatura/Satış kontrolü: Eğer varsa kontrol et, yoksa hata vermeden geç (bağımsız ödeme)
         if (input.InvoiceId.HasValue)
         {
@@ -114,8 +136,10 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
         if (input.Amount <= 0)
             throw new UserFriendlyException("Geçersiz ödeme tutarı girildi.");
 
-        // Ödeme yöntemi kontrolü
-        var paymentMethod = await _paymentMethodRepository.GetAsync(input.PaymentMethodId);
+        // Ödeme yöntemi kontrolü (FK validasyonu: yöntem var ve aktif olmalı)
+        var paymentMethod = await _paymentMethodRepository.FirstOrDefaultAsync(m => m.Id == input.PaymentMethodId);
+        if (paymentMethod == null)
+            throw new UserFriendlyException("Geçersiz ödeme yöntemi seçildi.");
         if (!paymentMethod.IsActive)
             throw new UserFriendlyException("Seçilen ödeme yöntemi aktif değil.");
 
@@ -153,9 +177,76 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
         return ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(inserted);
     }
 
+    /// <summary>
+    /// Eczane kapsamı doğrulaması: ödeme kaydına bağlı fatura veya satış,
+    /// eczaneye ait olmalı. Her ikisi de yoksa (bağımsız ödeme) yalnızca kapsam
+    /// çözümlenmiş olması yeterlidir.
+    /// </summary>
+    private async Task EnsurePharmacyOwnsAsync(Guid? invoiceId, Guid? saleId, Guid pharmacyScope)
+    {
+        if (invoiceId.HasValue)
+        {
+            var invoice = await _invoiceRepository.FirstOrDefaultAsync(i => i.Id == invoiceId.Value);
+            if (invoice == null)
+                throw new UserFriendlyException("Seçilen fatura bulunamadı.");
+            if (invoice.PharmacyId != pharmacyScope)
+                throw new AbpAuthorizationException("Yalnızca kendi eczanenize ait faturalara ödeme kaydı açabilirsiniz.");
+        }
+
+        if (saleId.HasValue)
+        {
+            var sale = await _saleRepository.FirstOrDefaultAsync(s => s.Id == saleId.Value);
+            if (sale == null)
+                throw new UserFriendlyException("Seçilen satış bulunamadı.");
+            if (sale.PharmacyId != pharmacyScope)
+                throw new AbpAuthorizationException("Yalnızca kendi eczanenize ait satışlara ödeme kaydı açabilirsiniz.");
+        }
+    }
+
+    /// <summary>
+    /// Ödeme kaydının bağlı fatura veya satışının eczane kapsamında olup
+    /// olmadığını kontrol eder. Bağımsız ödemeler (InvoiceId/SaleId yok) için
+    /// kapsam çözümlenmiş olması yeterlidir.
+    /// </summary>
+    private async Task<bool> IsWithinPharmacyScopeAsync(Guid? invoiceId, Guid? saleId, Guid pharmacyScope)
+    {
+        if (invoiceId.HasValue)
+        {
+            var invoice = await _invoiceRepository.FirstOrDefaultAsync(i => i.Id == invoiceId.Value);
+            if (invoice == null) return false;
+            if (invoice.PharmacyId != pharmacyScope) return false;
+        }
+
+        if (saleId.HasValue)
+        {
+            var sale = await _saleRepository.FirstOrDefaultAsync(s => s.Id == saleId.Value);
+            if (sale == null) return false;
+            if (sale.PharmacyId != pharmacyScope) return false;
+        }
+
+        return true;
+    }
+
     public async Task<PaymentTransactionDto> UpdatePaymentTransactionAsync(Guid id, CreateUpdatePaymentTransactionDto input)
     {
         var transaction = await _paymentTransactionRepository.GetAsync(id);
+
+        // Eczane izolasyonu: eczane rolü yalnızca kendi eczanesine ait kayıtları güncelleyebilir
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
+            {
+                await EnsurePharmacyOwnsAsync(transaction.InvoiceId, transaction.SaleId, pharmacyScope.Value);
+            }
+            else
+            {
+                throw new AbpAuthorizationException("Eczane kapsamı çözümlenemedi, ödeme kaydı güncellenemez.");
+            }
+            // Eczane kaydı başkalarına taşıyamaz: bağlı fatura/satış yine kendi eczanesi olmalı
+            await EnsurePharmacyOwnsAsync(input.InvoiceId, input.SaleId, pharmacyScope.Value);
+        }
+
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
 
         // Supplier: yalnızca Bekliyor ödemeyi Tamamlandı yapabilir
@@ -204,6 +295,20 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
         var transaction = await _paymentTransactionRepository.GetAsync(id);
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
 
+        // Eczane izolasyonu: eczane rolü yalnızca kendi eczanesine ait kayıtları silebilir
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
+            {
+                await EnsurePharmacyOwnsAsync(transaction.InvoiceId, transaction.SaleId, pharmacyScope.Value);
+            }
+            else
+            {
+                throw new AbpAuthorizationException("Eczane kapsamı çözümlenemedi, ödeme kaydı silinemez.");
+            }
+        }
+
         // Supplier silemez
         if (role == "Supplier")
             throw new UserFriendlyException("Tedarikçi ödeme kaydı silemez.");
@@ -227,6 +332,7 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     {
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
         var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
 
         var query = await _paymentTransactionRepository.GetQueryableAsync();
 
@@ -240,6 +346,16 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
         if (transaction == null)
         {
             throw new EntityNotFoundException(typeof(PaymentTransaction), id);
+        }
+
+        // Eczane izolasyonu: yalnızca kendi eczanesine ait fatura/satışa bağlı ödemelere erişim
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (!pharmacyScope.HasValue || pharmacyScope.Value == Guid.Empty ||
+                !await IsWithinPharmacyScopeAsync(transaction.InvoiceId, transaction.SaleId, pharmacyScope.Value))
+            {
+                throw new AbpAuthorizationException("Bu ödeme kaydına erişme yetkiniz bulunmuyor.");
+            }
         }
 
         var dto = ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(transaction);
@@ -270,6 +386,7 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     {
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
         var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
+        var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
 
         var query = await _paymentTransactionRepository.GetQueryableAsync();
 
@@ -287,6 +404,28 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
         }
 
         var transactions = await AsyncExecuter.ToListAsync(query);
+
+        // Eczane izolasyonu: yalnızca kendi eczanesine ait fatura/satışa bağlı ödemeler
+        // Guid.Empty kapsamda (kurum çözümlenemedi) hiçbir kayıt dönmez (fail-closed)
+        if (_userScopeService.HasPharmacyRole())
+        {
+            if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
+            {
+                var scoped = new List<PaymentTransaction>();
+                foreach (var t in transactions)
+                {
+                    if (await IsWithinPharmacyScopeAsync(t.InvoiceId, t.SaleId, pharmacyScope.Value))
+                    {
+                        scoped.Add(t);
+                    }
+                }
+                transactions = scoped;
+            }
+            else
+            {
+                transactions = new List<PaymentTransaction>();
+            }
+        }
 
         var result = new List<PaymentTransactionDto>();
         foreach (var t in transactions)

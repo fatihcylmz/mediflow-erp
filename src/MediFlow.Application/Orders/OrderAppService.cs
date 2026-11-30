@@ -8,11 +8,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Authorization;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
 using Volo.Abp.Users;
 using Volo.Abp.Domain.Entities;
+using MediFlow.Services;
 using MediFlow.Inventories;
 using MediFlow.Warehouses;
 using MediFlow.Pharmacies;
@@ -40,6 +42,7 @@ namespace MediFlow.Orders
         private readonly IRepository<Shipment, Guid> _shipmentRepository;
         private readonly IRepository<Drug, Guid> _drugRepository;
         private readonly IRepository<DrugPriceHistory, Guid> _priceHistoryRepository;
+        private readonly UserScopeService _userScopeService;
 
         public OrderAppService(
             IRepository<Order, Guid> repository,
@@ -51,7 +54,8 @@ namespace MediFlow.Orders
             IRepository<Supplier, Guid> supplierRepository,
             IRepository<Shipment, Guid> shipmentRepository,
             IRepository<Drug, Guid> drugRepository,
-            IRepository<DrugPriceHistory, Guid> priceHistoryRepository) : base(repository)
+            IRepository<DrugPriceHistory, Guid> priceHistoryRepository,
+            UserScopeService userScopeService) : base(repository)
         {
             _orderItemRepository = orderItemRepository;
             _stockBatchRepository = stockBatchRepository;
@@ -62,32 +66,65 @@ namespace MediFlow.Orders
             _shipmentRepository = shipmentRepository;
             _drugRepository = drugRepository;
             _priceHistoryRepository = priceHistoryRepository;
+            _userScopeService = userScopeService;
         }
 
         // [B1] Sipariş oluştururken kalemleri de toplu oluştur + FIFO stok rezervasyonu (transaction ile)
         public override async Task<OrderDto> CreateAsync(CreateUpdateOrderDto input)
         {
-            using var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled);
+            // Manuel TransactionScope kullanılmaz: ABP, bu metodun çevresinde
+            // UnitOfWork interceptor'ıyla zaten ambient DB transaction'ı yönetir.
+            // UoW bittiğinde ortamda "tamamlanmış" TransactionScope kalması,
+            // sonrasında EF Core bağlantı açımında "The current TransactionScope is
+            // already complete" hatasına yol açar.
 
-            var pharmacyId = input.PharmacyId;
-            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
-            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
+            // Rol bazlı kapsam çözümü:
+            // - Eczane rolleri (PharmacyAdmin/Sales): yalnızca kendi eczanesine ait, Eczane→Depo yönündeki siparişler
+            // - Depo rolleri (WarehouseAdmin): kendi deposuna ait siparişler
+            // - Tedarikçi (Supplier): Depo→Tedarikçi yönü, kendi SupplierId'sine ait siparişler
+            // - Admin: tüm veriye erişim
+            var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+            var warehouseScope = await _userScopeService.GetWarehouseScopeAsync();
 
-            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            // Eczane rolü: WarehouseToSupplier yönünde sipariş oluşturamaz
+            if (_userScopeService.HasPharmacyRole() &&
+                input.Direction == OrderDirection.WarehouseToSupplier)
             {
-                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
-                if (pharmacy != null) pharmacyId = pharmacy.Id;
+                throw new AbpAuthorizationException("Eczacı rolü yalnızca Eczane→Depo (PharmacyToWarehouse) yönünde sipariş oluşturabilir.");
+            }
+
+            Guid? pharmacyId = input.PharmacyId != Guid.Empty ? input.PharmacyId : null;
+
+            // Eczane rolü: PharmacyId'i zorunlu olarak kendi eczanesine sabitle
+            if (_userScopeService.HasPharmacyRole())
+            {
+                if (!pharmacyScope.HasValue || pharmacyScope.Value == Guid.Empty)
+                {
+                    throw new AbpAuthorizationException("Eczane kapsamı çözümlenemedi. Lütfen kullanıcı profilinizi kontrol edin.");
+                }
+                pharmacyId = pharmacyScope.Value;
+                // Eczane rolü WarehouseToSupplier yönünde oluşturamaz — zaten yukarıda atıldı
+                input.Direction = OrderDirection.PharmacyToWarehouse;
+            }
+            // Depo rolü: WarehouseId'i kendi deposuna sabitle
+            else if (_userScopeService.HasWarehouseRole())
+            {
+                if (warehouseScope.HasValue && warehouseScope.Value != Guid.Empty)
+                {
+                    input.WarehouseId = warehouseScope.Value;
+                }
             }
 
             var order = new Order
             {
-                PharmacyId = pharmacyId,
+                PharmacyId = pharmacyId ?? Guid.Empty,
                 CustomerId = input.CustomerId,
                 WarehouseId = input.WarehouseId,
                 OrderNumber = input.OrderNumber,
                 OrderDate = input.OrderDate,
                 Status = input.Status,
-                Notes = input.Notes
+                Notes = input.Notes,
+                Direction = input.Direction
             };
 
             order = await Repository.InsertAsync(order);
@@ -113,47 +150,54 @@ namespace MediFlow.Orders
                 }
             }
 
-            scope.Complete();
-            return await populateNames(ObjectMapper.Map<Order, OrderDto>(order));
+            // DTO eşlemesi ve isim doldurma (populateNames) artık ABP'nin
+            // UoW yönetimi içinde çalışır; ayrıca DB okuması istisna fırlatmaz.
+            var result = ObjectMapper.Map<Order, OrderDto>(order);
+            return await populateNames(result);
         }
 
         public override async Task<PagedResultDto<OrderDto>> GetListAsync(PagedAndSortedResultRequestDto input)
         {
-            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
-            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
-            var warehouseName = CurrentUser.FindClaim("WarehouseName")?.Value;
-            var supplierId = CurrentUser.Id; // Supplier role: use current user ID as SupplierId
+            var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+            var warehouseScope = await _userScopeService.GetWarehouseScopeAsync();
 
+            // Sayfalama sorgusu: yalnızca WHERE filtresi (Include eklenmez).
+            // Not: .Include(koleksiyon).ThenInclude() ile .Skip/.Take aynı sorguda
+            // kullanılırsa LIMIT, Items join'ine iner ve distinct ana kayıt sayısı
+            // düşer (total != items tutarsızlığı). Detaylar populateNames ile,
+            // sayfadaki kayıtlar için ayrı ayrı yüklenir.
             var query = await Repository.GetQueryableAsync();
 
-            // Eager loading for all navigation properties to prevent N+1 queries
-            query = query.Include(o => o.Pharmacy)
-                         .Include(o => o.Warehouse)
-                         .Include(o => o.Supplier)
-                         .Include(o => o.Items)
-                         .ThenInclude(oi => oi.Drug);
-
-            // Eczacı rolü: yalnızca kendi eczanesine ait siparişler
-            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            // Eczane rolü (PharmacyAdmin/Sales): yalnızca kendi eczanesine ait,
+            // Eczane→Depo yönündeki siparişler. Kurum çözümlenemezse (Guid.Empty)
+            // fail-closed: hiçbir kayıt dönmez.
+            if (_userScopeService.HasPharmacyRole())
             {
-                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
-                if (pharmacy != null)
+                if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
                 {
-                    query = query.Where(o => o.PharmacyId == pharmacy.Id);
+                    query = query.Where(o => o.Direction == OrderDirection.PharmacyToWarehouse
+                        && o.PharmacyId == pharmacyScope.Value);
+                }
+                else
+                {
+                    query = query.Where(o => false);
                 }
             }
             // Depo rolü: yalnızca kendi deposuna ait siparişler
-            else if (role == "WarehouseAdmin" && !string.IsNullOrEmpty(warehouseName))
+            else if (_userScopeService.HasWarehouseRole())
             {
-                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
-                if (warehouse != null)
+                if (warehouseScope.HasValue && warehouseScope.Value != Guid.Empty)
                 {
-                    query = query.Where(o => o.WarehouseId == warehouse.Id);
+                    query = query.Where(o => o.WarehouseId == warehouseScope.Value);
+                }
+                else
+                {
+                    query = query.Where(o => false);
                 }
             }
-            // Tedarikçi rolü: Sadece kendi SupplierId'sine ait Warehouse→Supplier siparişleri (Direction == WarehouseToSupplier)
+            // Tedarikçi rolü: Sadece kendi SupplierId'sine ait Warehouse→Supplier siparişleri
             // Pharmacy→Warehouse siparişleri tamamen gizlenir
-            else if (role == "Supplier")
+            else if (_userScopeService.IsSupplier())
             {
                 // Tedarikçinin kendi ID'sini SupplierId claim'inden al
                 var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
@@ -161,11 +205,19 @@ namespace MediFlow.Orders
                 {
                     query = query.Where(o => o.Direction == OrderDirection.WarehouseToSupplier && o.SupplierId == supplierIdGuid);
                 }
-                // Eğer claim yoksa veya parse edilemiyorsa, boş query (= hiçbir sipariş gösterilmez)
+                // claim yoksa: hiçbir sipariş gösterilmez
+                else
+                {
+                    query = query.Where(o => false);
+                }
             }
 
             var total = await query.CountAsync();
-            var items = await query.Skip(input.SkipCount).Take(input.MaxResultCount).ToListAsync();
+            var items = await query
+                .OrderBy(o => o.OrderDate)
+                .Skip(input.SkipCount)
+                .Take(input.MaxResultCount)
+                .ToListAsync();
             var dtos = ObjectMapper.Map<List<Order>, List<OrderDto>>(items);
             var result = new List<OrderDto>();
             foreach (var dto in dtos)
@@ -177,10 +229,8 @@ namespace MediFlow.Orders
 
         public override async Task<OrderDto> GetAsync(Guid id)
         {
-            var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
-            var pharmacyName = CurrentUser.FindClaim("PharmacyName")?.Value;
-            var warehouseName = CurrentUser.FindClaim("WarehouseName")?.Value;
-            var supplierId = CurrentUser.Id;
+            var pharmacyScope = await _userScopeService.GetPharmacyScopeAsync();
+            var warehouseScope = await _userScopeService.GetWarehouseScopeAsync();
 
             var query = await Repository.GetQueryableAsync();
             query = query.Include(o => o.Pharmacy)
@@ -189,40 +239,92 @@ namespace MediFlow.Orders
                          .Include(o => o.Items)
                          .ThenInclude(oi => oi.Drug);
 
-            // Apply role-based filtering similar to GetListAsync
-            if (role == "PharmacyAdmin" && !string.IsNullOrEmpty(pharmacyName))
+            // Rol bazlı kapsam filtresi (fail-closed)
+            if (_userScopeService.HasPharmacyRole())
             {
-                var pharmacy = await _pharmacyRepository.FirstOrDefaultAsync(p => p.Name == pharmacyName);
-                if (pharmacy != null)
+                if (pharmacyScope.HasValue && pharmacyScope.Value != Guid.Empty)
                 {
-                    query = query.Where(o => o.PharmacyId == pharmacy.Id);
+                    query = query.Where(o => o.Direction == OrderDirection.PharmacyToWarehouse
+                        && o.PharmacyId == pharmacyScope.Value);
+                }
+                else
+                {
+                    query = query.Where(o => false);
                 }
             }
-            else if (role == "WarehouseAdmin" && !string.IsNullOrEmpty(warehouseName))
+            else if (_userScopeService.HasWarehouseRole())
             {
-                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Name == warehouseName);
-                if (warehouse != null)
+                if (warehouseScope.HasValue && warehouseScope.Value != Guid.Empty)
                 {
-                    query = query.Where(o => o.WarehouseId == warehouse.Id);
+                    query = query.Where(o => o.WarehouseId == warehouseScope.Value);
+                }
+                else
+                {
+                    query = query.Where(o => false);
                 }
             }
-            else if (role == "Supplier")
+            else if (_userScopeService.IsSupplier())
             {
                 var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
                 if (Guid.TryParse(supplierIdClaim, out var supplierIdGuid))
                 {
                     query = query.Where(o => o.Direction == OrderDirection.WarehouseToSupplier && o.SupplierId == supplierIdGuid);
                 }
+                else
+                {
+                    query = query.Where(o => false);
+                }
             }
 
             var order = await query.FirstOrDefaultAsync(o => o.Id == id);
             if (order == null)
             {
+                // Kapsam dışı veya hiç olmayan kayıtlar için yetkisizlik hatası (fail-closed)
+                if (_userScopeService.HasPharmacyRole() || _userScopeService.HasWarehouseRole() || _userScopeService.IsSupplier())
+                {
+                    throw new AbpAuthorizationException("Bu siparişe erişme yetkiniz bulunmuyor.");
+                }
                 throw new EntityNotFoundException(typeof(Order), id);
             }
 
             var dto = ObjectMapper.Map<Order, OrderDto>(order);
             return await populateNames(dto);
+        }
+
+        public override async Task<OrderDto> UpdateAsync(Guid id, CreateUpdateOrderDto input)
+        {
+            // Kapsam kontrolü: GetAsync üzerinden geçer (fail-closed)
+            var existing = await GetAsync(id);
+
+            // Eczane rolü: siparişi başkaca eczaneye taşıyamaz ve yönü değiştiremez
+            if (_userScopeService.HasPharmacyRole())
+            {
+                input.PharmacyId = existing.PharmacyId;
+                input.Direction = OrderDirection.PharmacyToWarehouse;
+            }
+
+            var order = await Repository.GetAsync(id);
+            order.CustomerId = input.CustomerId;
+            order.WarehouseId = _userScopeService.HasPharmacyRole() ? order.WarehouseId : input.WarehouseId;
+            order.OrderNumber = input.OrderNumber;
+            order.OrderDate = input.OrderDate;
+            order.Status = input.Status;
+            order.Notes = input.Notes;
+            if (!_userScopeService.HasPharmacyRole())
+            {
+                order.Direction = input.Direction;
+            }
+
+            order = await Repository.UpdateAsync(order);
+
+            return await populateNames(ObjectMapper.Map<Order, OrderDto>(order));
+        }
+
+        public override async Task DeleteAsync(Guid id)
+        {
+            // Kapsam dışı sipariş silinemez (GetAsync fail-closed kontrolü)
+            await GetAsync(id);
+            await base.DeleteAsync(id);
         }
 
         /// <summary>
