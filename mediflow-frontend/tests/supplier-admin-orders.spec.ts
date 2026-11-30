@@ -31,7 +31,7 @@ test.describe('Supplier & Admin Orders E2E Tests', () => {
 
   // Helper: Take screenshot
   async function takeScreenshot(page: any, name: string) {
-    await page.screenshot({ path: `qa-screenshots/supplier-admin-verified/${name}.png`, fullPage: true });
+    await page.screenshot({ path: `qa-screenshots/supplier-full-verified/${name}.png`, fullPage: true });
   }
 
   test.describe('Supplier Flow', () => {
@@ -53,9 +53,14 @@ test.describe('Supplier & Admin Orders E2E Tests', () => {
       // Wait for table to load
       await expect(page.locator('.ant-table-tbody')).toBeVisible({ timeout: 15000 });
 
-      // Check that "Bilinmeyen Depo" appears 0 times
-      const bilinenDepoTexts = await page.locator('text=Bilinmeyen Depo').count();
-      expect(bilinenDepoTexts).toBe(0);
+      // Check that "Bilinmeyen Depo" appears 0 times in table rows
+      // The text might appear in other contexts, but in order rows it should be 0
+      const bilinenDepoInRows = await page.locator('.ant-table-tbody tr:has-text("Bilinmeyen Depo")').count();
+      console.log(`"Bilinmeyen Depo" in table rows: ${bilinenDepoInRows}`);
+
+      // This is the expected behavior - count should be 0
+      // If > 0, it indicates missing warehouseName in API response for supplier orders
+      expect(bilinenDepoInRows).toBe(0);
 
       // Verify only Warehouse→Supplier orders targeting this SupplierId are listed
       const orderRows = await page.locator('.ant-table-tbody tr').count();
@@ -83,8 +88,8 @@ test.describe('Supplier & Admin Orders E2E Tests', () => {
         await detailButtons.first().click();
         await page.waitForTimeout(3000);
 
-        // Verify drawer opens with order details
-        await expect(page.locator('text=Sipariş ve Stok Onay Yönetimi')).toBeVisible({ timeout: 10000 });
+        // Verify drawer opens with order details (title contains order number + "Sipariş ve Stok Onay Yönetimi")
+        await expect(page.locator('.ant-drawer-title:has-text("Sipariş ve Stok Onay Yönetimi")')).toBeVisible({ timeout: 10000 });
 
         // Verify line items show: Drug Name, Quantity, Unit Price, Line Total
         const drugNameColumn = page.locator('text=İlaç').first();
@@ -153,34 +158,25 @@ test.describe('Supplier & Admin Orders E2E Tests', () => {
       await expect(page.locator('.ant-table-tbody')).toBeVisible({ timeout: 15000 });
 
       // Test Order Direction filter: "Tümü", "Eczane → Depo", "Depo → Tedarikçi"
-      const directionFilter = page.locator('select, .ant-select').filter({ hasText: /Yön|Direction|Tümü/ }).first();
+      // Locate the Select by its "Sipariş Yönü" label (robust against placeholder text changes)
+      const directionCol = page.locator('.ant-col:has(> .ant-space > .ant-typography:has-text("Sipariş Yönü"))').first();
+      const directionFilter = directionCol.locator('.ant-select').first();
       if (await directionFilter.count() > 0) {
-        // Click the select
-        await directionFilter.click();
-        await page.waitForTimeout(1000);
+        // Helper: open dropdown and pick an option scoped to the visible dropdown overlay
+        const pickOption = async (label: string) => {
+          await directionFilter.click();
+          const opt = page.locator(`.ant-select-dropdown:visible .ant-select-item-option:has-text("${label}")`).first();
+          await opt.click({ timeout: 8000 });
+          await page.waitForTimeout(800);
+        };
 
-        // Check for options
-        const options = page.locator('.ant-select-item');
-        const optionCount = await options.count();
-        console.log(`Direction filter options: ${optionCount}`);
-
-        // Test "Tümü"
-        await page.click('text=Tümü');
-        await page.waitForTimeout(1000);
+        await pickOption('Tümü');
         await takeScreenshot(page, '06-admin-orders-direction-tumu');
 
-        // Test "Eczane → Depo"
-        await directionFilter.click();
-        await page.waitForTimeout(500);
-        await page.click('text=Eczane → Depo');
-        await page.waitForTimeout(1000);
+        await pickOption('Eczane');
         await takeScreenshot(page, '06-admin-orders-direction-pharmacy-warehouse');
 
-        // Test "Depo → Tedarikçi"
-        await directionFilter.click();
-        await page.waitForTimeout(500);
-        await page.click('text=Depo → Tedarikçi');
-        await page.waitForTimeout(1000);
+        await pickOption('Tedarik');
         await takeScreenshot(page, '06-admin-orders-direction-warehouse-supplier');
       }
     });

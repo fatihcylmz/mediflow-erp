@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Volo.Abp.Application.Dtos;
 
 namespace MediFlow.Shipments;
@@ -17,4 +18,5 @@ public class ShipmentDto : FullAuditedEntityDto<Guid>
     public DateTime? DeliveryDate { get; set; }
     public decimal? TemperatureCelsius { get; set; }
     public ColdChainStatus ColdChainStatus { get; set; }
+    public List<ShipmentItemDto> Items { get; set; } = new List<ShipmentItemDto>(); // [D5] Sevkiyat kalemleri
 }

@@ -90,7 +90,9 @@ public class UserManagementController : AbpController
             PhoneNumber = input.PhoneNumber,
             Address = input.Address,
             Password = input.Password,
-            RoleName = input.RoleName
+            RoleName = input.RoleName,
+            SupplierName = input.SupplierName,
+            SupplierTaxNumber = input.SupplierTaxNumber
         };
         var user = await _userManagementAppService.UpdateUserAsync(input.UserId, updateDto);
         return Ok(user);
@@ -151,4 +153,6 @@ public class UpdateUserInput
     public string? Address { get; set; }
     public string? Password { get; set; }
     public string RoleName { get; set; } = string.Empty;
+    public string? SupplierName { get; set; }
+    public string? SupplierTaxNumber { get; set; }
 }

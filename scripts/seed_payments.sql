@@ -1,0 +1,15 @@
+-- Payments for the invoices
+-- Invoice status: 1 = Issued, 2 = Paid
+-- PaymentStatus: 0 = Pending, 1 = Completed, 2 = Failed, 3 = Refunded, 4 = Cancelled
+
+INSERT INTO "Payments" ("Id", "InvoiceId", "PaymentMethodId", "Amount", "PaymentDate", "TransactionReference", "Notes", "Status", "ExtraProperties", "ConcurrencyStamp", "CreationTime", "CreatorId", "IsDeleted", "DeleterId", "DeletionTime", "FeeAmount", "NetAmount", "SaleId", "WarehouseId", "LastModificationTime", "LastModifierId") VALUES
+('6a300000-0000-0000-0000-000000000001'::uuid, '5a300000-0000-0000-0000-000000000001'::uuid, 'd52b0000-0000-0000-0000-000000000001'::uuid, 22394.88, '2026-11-28 16:00:00+00', 'TXN-DEP-MST-001', 'Payment for invoice INV-DEP-MST-001', 1, '{}', '11111111-1111-1111-1111-111111111111', '2026-11-28 16:00:00+00', NULL, false, NULL, NULL, 0.0, 0.0, NULL, NULL, NULL, NULL);
+
+INSERT INTO "Payments" ("Id", "InvoiceId", "PaymentMethodId", "Amount", "PaymentDate", "TransactionReference", "Notes", "Status", "ExtraProperties", "ConcurrencyStamp", "CreationTime", "CreatorId", "IsDeleted", "DeleterId", "DeletionTime", "FeeAmount", "NetAmount", "SaleId", "WarehouseId", "LastModificationTime", "LastModifierId") VALUES
+('6a300000-0000-0000-0000-000000000002'::uuid, '5a300000-0000-0000-0000-000000000002'::uuid, 'd52b0000-0000-0000-0000-000000000001'::uuid, 22394.88, '2026-11-29 15:00:00+00', 'TXN-DEP-MST-002', 'Payment for invoice INV-DEP-MST-002', 1, '{}', '22222222-2222-2222-2222-222222222222', '2026-11-29 15:00:00+00', NULL, false, NULL, NULL, 0.0, 0.0, NULL, NULL, NULL, NULL);
+
+INSERT INTO "Payments" ("Id", "InvoiceId", "PaymentMethodId", "Amount", "PaymentDate", "TransactionReference", "Notes", "Status", "ExtraProperties", "ConcurrencyStamp", "CreationTime", "CreatorId", "IsDeleted", "DeleterId", "DeletionTime", "FeeAmount", "NetAmount", "SaleId", "WarehouseId", "LastModificationTime", "LastModifierId") VALUES
+('6a300000-0000-0000-0000-000000000003'::uuid, '5a300000-0000-0000-0000-000000000003'::uuid, 'd52b0000-0000-0000-0000-000000000001'::uuid, 26873.86, '2026-11-28 16:00:00+00', 'TXN-DEP-MHM-001', 'Payment for invoice INV-DEP-MHM-001', 1, '{}', '33333333-3333-3333-3333-333333333333', '2026-11-28 16:00:00+00', NULL, false, NULL, NULL, 0.0, 0.0, NULL, NULL, NULL, NULL);
+
+INSERT INTO "Payments" ("Id", "InvoiceId", "PaymentMethodId", "Amount", "PaymentDate", "TransactionReference", "Notes", "Status", "ExtraProperties", "ConcurrencyStamp", "CreationTime", "CreatorId", "IsDeleted", "DeleterId", "DeletionTime", "FeeAmount", "NetAmount", "SaleId", "WarehouseId", "LastModificationTime", "LastModifierId") VALUES
+('6a300000-0000-0000-0000-000000000004'::uuid, '5a300000-0000-0000-0000-000000000004'::uuid, 'd52b0000-0000-0000-0000-000000000001'::uuid, 40310.78, '2026-11-29 11:00:00+00', 'TXN-DEP-AYS-001', 'Payment for invoice INV-DEP-AYS-001', 1, '{}', '44444444-4444-4444-4444-444444444444', '2026-11-29 11:00:00+00', NULL, false, NULL, NULL, 0.0, 0.0, NULL, NULL, NULL, NULL);

@@ -114,6 +114,23 @@ namespace MediFlow.Application.Services
                 user.Surname = fullName.Split(' ').Length > 1 ? fullName.Split(' ')[1] : string.Empty;
                 user.SetEmailConfirmed(true);
 
+                // Set ExtraProperties based on role for claim-based data isolation
+                if (roleNames.Contains("PharmacyAdmin") || roleNames.Contains("Sales"))
+                {
+                    user.ExtraProperties["PharmacyName"] = "Eczane Ahmet"; // Default pharmacy name
+                    user.ExtraProperties["PharmacyId"] = Guid.NewGuid().ToString(); // Will be updated after pharmacy creation
+                }
+                else if (roleNames.Contains("WarehouseAdmin"))
+                {
+                    user.ExtraProperties["WarehouseName"] = "Ana Depo";
+                    user.ExtraProperties["WarehouseId"] = Guid.NewGuid().ToString();
+                }
+                else if (roleNames.Contains("Supplier"))
+                {
+                    user.ExtraProperties["SupplierName"] = "Tedarikçi Mustafa";
+                    user.ExtraProperties["SupplierId"] = Guid.NewGuid().ToString();
+                }
+
                 var result = await _userManager.CreateAsync(user, password);
                 if (!result.Succeeded)
                 {
@@ -165,6 +182,25 @@ namespace MediFlow.Application.Services
                     }
                     await _userManager.AddToRoleAsync(existingUser, roleName);
                 }
+
+                // Update ExtraProperties based on role
+                if (roleNames.Contains("PharmacyAdmin") || roleNames.Contains("Sales"))
+                {
+                    existingUser.ExtraProperties["PharmacyName"] = "Eczane Ahmet";
+                    existingUser.ExtraProperties["PharmacyId"] = Guid.NewGuid().ToString();
+                }
+                else if (roleNames.Contains("WarehouseAdmin"))
+                {
+                    existingUser.ExtraProperties["WarehouseName"] = "Ana Depo";
+                    existingUser.ExtraProperties["WarehouseId"] = Guid.NewGuid().ToString();
+                }
+                else if (roleNames.Contains("Supplier"))
+                {
+                    existingUser.ExtraProperties["SupplierName"] = "Tedarikçi Mustafa";
+                    existingUser.ExtraProperties["SupplierId"] = Guid.NewGuid().ToString();
+                }
+
+                await _userManager.UpdateAsync(existingUser);
 
                 _logger.LogInformation("KULLANICI BILGILERI GUNCELLENDI: {Username} (Roller güncellendi)", username);
             }

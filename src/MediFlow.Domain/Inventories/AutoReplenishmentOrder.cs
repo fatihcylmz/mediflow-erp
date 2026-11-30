@@ -21,6 +21,13 @@ public class AutoReplenishmentOrder : FullAuditedAggregateRoot<Guid>
         Status = ReplenishmentOrderStatus.PendingApproval;
     }
 
+    public AutoReplenishmentOrder(Guid initiatedByUserId)
+    {
+        CreatedAt = DateTime.UtcNow;
+        Status = ReplenishmentOrderStatus.PendingApproval;
+        InitiatedByUserId = initiatedByUserId;
+    }
+
     public void Approve(Guid userId)
     {
         if (Status != ReplenishmentOrderStatus.PendingApproval)
@@ -72,4 +79,16 @@ public class AutoReplenishmentOrderItem : FullAuditedAggregateRoot<Guid>
     public AutoReplenishmentOrder AutoReplenishmentOrder { get; private set; } = null!;
     public Drug Drug { get; private set; } = null!;
     public StockBatch StockBatch { get; private set; } = null!;
+
+    public AutoReplenishmentOrderItem()
+    {
+    }
+
+    public AutoReplenishmentOrderItem(Guid autoReplenishmentOrderId, Guid drugId, Guid stockBatchId, int recommendedQuantity)
+    {
+        AutoReplenishmentOrderId = autoReplenishmentOrderId;
+        DrugId = drugId;
+        StockBatchId = stockBatchId;
+        RecommendedQuantity = recommendedQuantity;
+    }
 }

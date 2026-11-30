@@ -67,4 +67,6 @@ public class UpdateUserDto
     public string? Address { get; set; }
     public string? Password { get; set; }
     public string RoleName { get; set; } = string.Empty;
+    public string? SupplierName { get; set; }
+    public string? SupplierTaxNumber { get; set; }
 }

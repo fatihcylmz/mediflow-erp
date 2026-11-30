@@ -310,10 +310,18 @@ public partial class OrderToOrderDtoMapper : MapperBase<Order, OrderDto>
 {
     [MapperIgnoreSource(nameof(Order.ExtraProperties))]
     [MapperIgnoreSource(nameof(Order.ConcurrencyStamp))]
+    [MapperIgnoreSource(nameof(Order.Items))]
+    [MapperIgnoreSource(nameof(Order.Pharmacy))]
+    [MapperIgnoreSource(nameof(Order.Warehouse))]
+    [MapperIgnoreSource(nameof(Order.Supplier))]
     public override partial OrderDto Map(Order source);
 
     [MapperIgnoreSource(nameof(Order.ExtraProperties))]
     [MapperIgnoreSource(nameof(Order.ConcurrencyStamp))]
+    [MapperIgnoreSource(nameof(Order.Items))]
+    [MapperIgnoreSource(nameof(Order.Pharmacy))]
+    [MapperIgnoreSource(nameof(Order.Warehouse))]
+    [MapperIgnoreSource(nameof(Order.Supplier))]
     public override partial void Map(Order source, OrderDto destination);
 }
 
@@ -518,8 +526,12 @@ public partial class CreateUpdateOrderItemDtoToOrderItemMapper : MapperBase<Crea
 [Mapper]
 public partial class OrderItemToOrderItemDtoMapper : MapperBase<OrderItem, OrderItemDto>
 {
+    [MapperIgnoreSource(nameof(OrderItem.StockBatch))]
+    [MapperIgnoreSource(nameof(OrderItem.Drug))]
     public override partial OrderItemDto Map(OrderItem source);
-    
+
+    [MapperIgnoreSource(nameof(OrderItem.StockBatch))]
+    [MapperIgnoreSource(nameof(OrderItem.Drug))]
     public override partial void Map(OrderItem source, OrderItemDto destination);
 }
 

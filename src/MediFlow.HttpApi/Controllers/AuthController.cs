@@ -13,7 +13,9 @@ using AbpIdentityUser = Volo.Abp.Identity.IdentityUser;
 using Microsoft.AspNetCore.Identity;
 using Volo.Abp.Authorization.Permissions;
 using Volo.Abp.Identity;
+using Volo.Abp.Domain.Repositories;
 using MediFlow.Permissions;
+using MediFlow.Suppliers;
 
 namespace MediFlow.HttpApi.Controllers;
 
@@ -25,12 +27,18 @@ public class AuthController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly UserManager<AbpIdentityUser> _userManager;
     private readonly IdentityRoleManager _roleManager;
+    private readonly IRepository<Supplier, Guid> _supplierRepository;
 
-    public AuthController(IConfiguration configuration, UserManager<AbpIdentityUser> userManager, IdentityRoleManager roleManager)
+    public AuthController(
+        IConfiguration configuration,
+        UserManager<AbpIdentityUser> userManager,
+        IdentityRoleManager roleManager,
+        IRepository<Supplier, Guid> supplierRepository)
     {
         _configuration = configuration;
         _userManager = userManager;
         _roleManager = roleManager;
+        _supplierRepository = supplierRepository;
     }
 
     [HttpPost("login")]
@@ -64,6 +72,53 @@ public class AuthController : ControllerBase
             new(ClaimTypes.Name, user.UserName ?? string.Empty),
             new(ClaimTypes.Email, user.Email ?? string.Empty),
         };
+
+        // Add claims from ExtraProperties for role-based data isolation
+        if (user.ExtraProperties != null)
+        {
+            if (user.ExtraProperties.TryGetValue("PharmacyName", out var pharmacyName) && pharmacyName != null)
+            {
+                claims.Add(new Claim("PharmacyName", pharmacyName.ToString()));
+            }
+            if (user.ExtraProperties.TryGetValue("WarehouseName", out var warehouseName) && warehouseName != null)
+            {
+                claims.Add(new Claim("WarehouseName", warehouseName.ToString()));
+            }
+            if (user.ExtraProperties.TryGetValue("SupplierName", out var supplierName) && supplierName != null)
+            {
+                claims.Add(new Claim("SupplierName", supplierName.ToString()));
+            }
+            // Also add IDs if available for direct filtering
+            if (user.ExtraProperties.TryGetValue("PharmacyId", out var pharmacyId) && pharmacyId != null)
+            {
+                claims.Add(new Claim("PharmacyId", pharmacyId.ToString()));
+            }
+            if (user.ExtraProperties.TryGetValue("WarehouseId", out var warehouseId) && warehouseId != null)
+            {
+                claims.Add(new Claim("WarehouseId", warehouseId.ToString()));
+            }
+            if (user.ExtraProperties.TryGetValue("SupplierId", out var supplierId) && supplierId != null)
+            {
+                claims.Add(new Claim("SupplierId", supplierId.ToString()));
+            }
+        }
+
+        // If user is a Supplier role, try to find SupplierId by SupplierName from the database
+        if (roles.Contains("Supplier") && user.ExtraProperties?.TryGetValue("SupplierName", out var supplierNameObj) == true)
+        {
+            var supplierName = supplierNameObj?.ToString();
+            if (!string.IsNullOrEmpty(supplierName))
+            {
+                var supplier = await _supplierRepository.FirstOrDefaultAsync(s => s.Name == supplierName);
+                if (supplier != null)
+                {
+                    claims.Add(new Claim("SupplierId", supplier.Id.ToString()));
+                    // Also update user's ExtraProperties for future logins
+                    user.ExtraProperties["SupplierId"] = supplier.Id.ToString();
+                    await _userManager.UpdateAsync(user);
+                }
+            }
+        }
 
         if (user.TenantId.HasValue)
         {

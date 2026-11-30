@@ -255,6 +255,16 @@ public class UserManagementAppService : MediFlowAppService, IUserManagementAppSe
             user.ExtraProperties.Remove("Address");
         }
 
+        // Tedarikçi bilgileri ExtraProperties içinde saklanır
+        if (!string.IsNullOrWhiteSpace(input.SupplierName))
+        {
+            user.ExtraProperties["SupplierName"] = input.SupplierName;
+        }
+        if (!string.IsNullOrWhiteSpace(input.SupplierTaxNumber))
+        {
+            user.ExtraProperties["SupplierTaxNumber"] = input.SupplierTaxNumber;
+        }
+
         // Şifre güncelleme
         if (!string.IsNullOrWhiteSpace(input.Password))
         {

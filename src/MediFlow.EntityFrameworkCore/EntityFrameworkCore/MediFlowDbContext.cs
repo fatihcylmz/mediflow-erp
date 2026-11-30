@@ -230,10 +230,20 @@ using MediFlow.Payment;
                 b.ToTable(MediFlowConsts.DbTablePrefix + "Orders", MediFlowConsts.DbSchema);
                 b.ConfigureByConvention();
                 b.Property(x => x.OrderNumber).IsRequired().HasMaxLength(50);
+                b.Property(x => x.Direction).HasConversion<int>().IsRequired();
+                b.Property(x => x.SupplierId).IsRequired(false);
+                b.Property(x => x.CustomerId).IsRequired(false);
+                b.Property(x => x.WarehouseName).HasMaxLength(128);
+                b.Property(x => x.SupplierName).HasMaxLength(128);
                 b.HasIndex(x => x.OrderNumber);
                 b.HasIndex(x => x.PharmacyId);
                 b.HasIndex(x => x.WarehouseId);
+                b.HasIndex(x => x.SupplierId);
+                // Navigation property'leri mevcut skaler FK kolonlarına (WarehouseId/SupplierId) bağla.
+                // Aksi halde EF, WarehouseId1/SupplierId1 adında NOT NULL gölge FK kolonları oluşturur ve
+                // bu kolonları NULL olan tüm siparişler (seed dahil) görünmez hale gelir.
                 b.HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne<Supplier>().WithMany().HasForeignKey(x => x.SupplierId).OnDelete(DeleteBehavior.Restrict);
             });
 
             builder.Entity<OrderItem>(b =>
@@ -259,13 +269,19 @@ using MediFlow.Payment;
                 b.ConfigureByConvention();
                 b.Property(x => x.TrackingNumber).HasMaxLength(100);
                 b.HasIndex(x => x.WarehouseId);
-                b.HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne(x => x.Pharmacy).WithMany().HasForeignKey(x => x.PharmacyId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne(x => x.Order).WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.NoAction);
+                b.HasMany(x => x.Items).WithOne().HasForeignKey(x => x.ShipmentId).OnDelete(DeleteBehavior.Cascade);
             });
 
             builder.Entity<ShipmentItem>(b =>
             {
                 b.ToTable(MediFlowConsts.DbTablePrefix + "ShipmentItems", MediFlowConsts.DbSchema);
                 b.ConfigureByConvention();
+                b.HasOne(x => x.StockBatch).WithMany().HasForeignKey(x => x.StockBatchId).OnDelete(DeleteBehavior.Restrict);
+                b.HasIndex(x => x.ShipmentId);
+                b.HasIndex(x => x.StockBatchId);
             });
 
             builder.Entity<Sale>(b =>

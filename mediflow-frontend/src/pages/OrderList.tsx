@@ -1,32 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   Table, Typography, message, Card, Button, Modal, Form, Input,
   Select, DatePicker, Tag, Space, Popconfirm, InputNumber, Row, Col,
-  Drawer, Divider, Badge, Descriptions, Empty, Tooltip
+  Drawer, Divider, Badge, Descriptions, Empty, Tooltip, Radio, Collapse
 } from 'antd';
 import {
   ShoppingOutlined, CheckCircleOutlined, SyncOutlined, CloseCircleOutlined,
   PlusOutlined, EditOutlined, DeleteOutlined, WarningOutlined, SaveOutlined,
   MinusCircleOutlined, CheckOutlined, InboxOutlined, ShoppingCartOutlined,
-  CarOutlined, ClockCircleOutlined, FileTextOutlined, TruckOutlined
+  CarOutlined, ClockCircleOutlined, FileTextOutlined, TruckOutlined,
+  ShopOutlined, DatabaseOutlined, SafetyCertificateOutlined, UserOutlined,
+  SearchOutlined, FilterOutlined, ReloadOutlined, BuildOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
 import { useNavigate } from 'react-router-dom';
+import { OrderDetailModal } from '../components/Orders/OrderDetailModal';
 
 const { Title, Text } = Typography;
 
 interface Order {
   id: string;
   pharmacyId: string;
+  pharmacyName?: string;
   warehouseId?: string;
   warehouseName?: string;
+  supplierId?: string;
+  supplierName?: string;
   orderNumber: string;
   orderDate: string;
   status: number;
   notes: string;
   totalAmount?: number;
+  direction: string;
+  pharmacistName?: string;
+  managerName?: string;
 }
 
 interface OrderItem {
@@ -50,14 +59,27 @@ interface StockBatch {
   isQuarantined: boolean;
 }
 
-interface Pharmacy { id: string; name: string; }
+interface Pharmacy { id: string; name: string; pharmacistName?: string; }
 interface Drug { id: string; name: string; }
-interface Warehouse { id: string; name: string; locationAddress?: string; }
+interface Warehouse { id: string; name: string; locationAddress?: string; managerName?: string; }
+interface Supplier { id: string; name: string; contactName?: string; contactSurname?: string; }
 
 const isSupplier = () => localStorage.getItem('role') === 'supplier';
 const isPharmacy = () => localStorage.getItem('role') === 'pharmacy';
 const isWarehouse = () => localStorage.getItem('role') === 'warehouse';
+const isAdmin = () => localStorage.getItem('role') === 'admin';
 const role = localStorage.getItem('role') || '';
+
+type OrderDirection = 'pharmacy-to-warehouse' | 'warehouse-to-supplier';
+
+interface AdminFilterState {
+  searchText: string;
+  direction: string;
+  pharmacyId: string;
+  warehouseId: string;
+  supplierId: string;
+  status: string;
+}
 
 export default function OrderList() {
   const navigate = useNavigate();
@@ -67,12 +89,150 @@ export default function OrderList() {
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [drugs, setDrugs] = useState<Drug[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
 
   const [isOrderModalVisible, setIsOrderModalVisible] = useState<boolean>(false);
   const [orderForm] = Form.useForm();
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+
+  const [orderDirection, setOrderDirection] = useState<OrderDirection>('pharmacy-to-warehouse');
+  const [selectedPharmacy, setSelectedPharmacy] = useState<Pharmacy | null>(null);
+  const [selectedWarehouse, setSelectedWarehouse] = useState<Warehouse | null>(null);
+  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
+  const [filteredDrugs, setFilteredDrugs] = useState<Drug[]>([]);
+
+  // Admin Global Search & Filter State
+  const [adminFilters, setAdminFilters] = useState<AdminFilterState>({
+    searchText: '',
+    direction: 'all',
+    pharmacyId: 'all',
+    warehouseId: 'all',
+    supplierId: 'all',
+    status: 'all'
+  });
+
+  const [showAdminFilters, setShowAdminFilters] = useState<boolean>(true);
+
+  // Kullanıcının kendi eczane/depo bilgisini getir
+  const fetchMyInstitution = useCallback(async () => {
+    const userRole = localStorage.getItem('role');
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    try {
+      const payload = JSON.parse(atob(token.split('.')[1]));
+      const pharmacyName = payload['PharmacyName'] || payload['pharmacy_name'];
+      const warehouseName = payload['WarehouseName'] || payload['warehouse_name'];
+
+      if (userRole === 'pharmacy' && pharmacyName) {
+        const myPharmacy = pharmacies.find(p => p.name === pharmacyName);
+        if (myPharmacy) {
+          setSelectedPharmacy(myPharmacy);
+          orderForm.setFieldsValue({ pharmacyId: myPharmacy.id });
+        }
+      } else if (userRole === 'warehouse' && warehouseName) {
+        const myWarehouse = warehouses.find(w => w.name === warehouseName);
+        if (myWarehouse) {
+          setSelectedWarehouse(myWarehouse);
+          orderForm.setFieldsValue({ warehouseId: myWarehouse.id });
+        }
+      }
+    } catch (error) {
+      console.error('Kullanıcı kurumu bilgisi alınamadı:', error);
+    }
+  }, [pharmacies, warehouses, orderForm]);
+
+  const handleOrderDirectionChange = useCallback((direction: OrderDirection) => {
+    setOrderDirection(direction);
+
+    orderForm.setFieldsValue({
+      pharmacyId: undefined,
+      warehouseId: undefined,
+      supplierId: undefined,
+      items: [{ drugId: undefined, requestedQuantity: 10 }]
+    });
+
+    setFilteredDrugs([]);
+
+    if (role === 'pharmacy' && direction === 'warehouse-to-supplier') {
+      message.warning('Eczacı rolü için "Depo → Tedarikçi" yönü kullanılamaz');
+      setOrderDirection('pharmacy-to-warehouse');
+      return;
+    }
+    if (role === 'warehouse' && direction === 'pharmacy-to-warehouse') {
+      message.warning('Depocu rolü için "Eczane → Depo" yönü kullanılamaz');
+      setOrderDirection('warehouse-to-supplier');
+      return;
+    }
+
+    if (direction === 'pharmacy-to-warehouse') {
+      if (role === 'pharmacy' && selectedPharmacy) {
+        orderForm.setFieldsValue({ pharmacyId: selectedPharmacy.id });
+      }
+    } else if (direction === 'warehouse-to-supplier') {
+      if (role === 'warehouse' && selectedWarehouse) {
+        orderForm.setFieldsValue({ warehouseId: selectedWarehouse.id });
+      }
+    }
+  }, [role, selectedPharmacy, selectedWarehouse, orderForm, message]);
+
+  const handleWarehouseChange = useCallback(async (warehouseId: string) => {
+    if (!warehouseId) {
+      setFilteredDrugs([]);
+      return;
+    }
+
+    try {
+      const response = await api.get('/api/app/stock-batch');
+      const allStock = response.data.items || [];
+      const warehouseStock = allStock.filter((s: StockBatch) =>
+        s.warehouseId === warehouseId &&
+        s.quantity > s.reservedQuantity &&
+        dayjs(s.expirationDate).isAfter(dayjs(), 'day') &&
+        !s.isQuarantined
+      );
+
+      const drugIds = [...new Set(warehouseStock.map((s: StockBatch) => s.drugId))];
+      const availableDrugs = drugs.filter(d => drugIds.includes(d.id));
+      setFilteredDrugs(availableDrugs);
+    } catch (error) {
+      console.error('Depo stokları filtrelenemedi:', error);
+      setFilteredDrugs([]);
+    }
+  }, [drugs]);
+
+  const handleSupplierChange = useCallback(async (supplierId: string) => {
+    if (!supplierId) {
+      setFilteredDrugs([]);
+      return;
+    }
+
+    try {
+      const response = await api.get('/api/app/stock-batch');
+      const allStock = response.data.items || [];
+      const supplierStock = allStock.filter((s: StockBatch) =>
+        s.supplierId === supplierId &&
+        s.quantity > s.reservedQuantity &&
+        dayjs(s.expirationDate).isAfter(dayjs(), 'day') &&
+        !s.isQuarantined
+      );
+
+      const drugIds = [...new Set(supplierStock.map((s: StockBatch) => s.drugId))];
+      const availableDrugs = drugs.filter(d => drugIds.includes(d.id));
+      setFilteredDrugs(availableDrugs);
+    } catch (error) {
+      console.error('Tedarikçi stokları filtrelenemedi:', error);
+      setFilteredDrugs([]);
+    }
+  }, [drugs]);
+
+  useEffect(() => {
+    if (isOrderModalVisible && !editingOrderId) {
+      fetchMyInstitution();
+    }
+  }, [isOrderModalVisible, editingOrderId, fetchMyInstitution]);
 
   const [isDetailDrawerVisible, setIsDetailDrawerVisible] = useState<boolean>(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -82,6 +242,10 @@ export default function OrderList() {
 
   const [approvalQuantities, setApprovalQuantities] = useState<Record<string, number>>({});
 
+  // OrderDetailModal state
+  const [detailModalOpen, setDetailModalOpen] = useState(false);
+  const [detailModalOrderId, setDetailModalOrderId] = useState<string>('');
+
   useEffect(() => {
     fetchData();
   }, []);
@@ -89,13 +253,14 @@ export default function OrderList() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [orderRes, pharmRes, drugRes, itemsRes, stockRes, warehouseRes] = await Promise.all([
+      const [orderRes, pharmRes, drugRes, itemsRes, stockRes, warehouseRes, supplierRes] = await Promise.all([
         api.get('/api/app/order'),
         api.get('/api/app/pharmacy').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/drug').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/order-item').catch(() => ({ data: { items: [] } })),
         api.get('/api/app/stock-batch').catch(() => ({ data: { items: [] } })),
-        api.get('/api/app/warehouse').catch(() => ({ data: { items: [] } }))
+        api.get('/api/app/warehouse').catch(() => ({ data: { items: [] } })),
+        api.get('/api/app/supplier').catch(() => ({ data: { items: [] } }))
       ]);
       setOrders(orderRes.data.items || []);
       setPharmacies(pharmRes.data.items || []);
@@ -103,6 +268,7 @@ export default function OrderList() {
       setAllOrderItems(itemsRes.data.items || []);
       setStockBatches(stockRes.data.items || []);
       setWarehouses(warehouseRes.data.items || []);
+      setSuppliers(supplierRes.data.items || []);
     } catch (error: any) {
       const errorMsg = error.response?.data?.error?.message || 'Sipariş ve stok verileri yüklenirken bir hata oluştu.';
       message.error(errorMsg);
@@ -153,9 +319,18 @@ export default function OrderList() {
     }
 
     if (newStatus !== order.status) {
-      const orderPayload = { ...order, status: newStatus };
+      // Send only fields expected by CreateUpdateOrderDto, excluding Items to avoid EF Core duplicate tracking
+      const orderPayload: any = {
+        pharmacyId: order.pharmacyId,
+        warehouseId: order.warehouseId,
+        supplierId: order.supplierId,
+        orderNumber: order.orderNumber,
+        orderDate: order.orderDate,
+        status: newStatus,
+        notes: order.notes,
+      };
       await api.put(`/api/app/order/${order.id}`, orderPayload);
-      setSelectedOrder(orderPayload);
+      setSelectedOrder({ ...order, status: newStatus });
       fetchData();
     }
   };
@@ -187,6 +362,11 @@ export default function OrderList() {
   };
 
   const handleOrderSave = async (values: any) => {
+    if (!values.items || values.items.length === 0 || values.items.every((item: any) => !item.drugId)) {
+      message.error('Sipariş oluşturmak için en az bir ilaç kalemi eklemelisiniz.');
+      return;
+    }
+
     try {
       if (!selectedOrder) {
         await api.post('/api/app/order', values);
@@ -243,7 +423,11 @@ export default function OrderList() {
     setSelectedOrder(order);
     setIsDetailDrawerVisible(true);
     setLoadingItems(true);
-    itemForm.resetFields();
+    try {
+      itemForm.resetFields();
+    } catch {
+      // itemForm not connected to a Form element yet, ignore
+    }
     try {
       await refreshOrderItems(order);
     } catch (error: any) {
@@ -367,7 +551,7 @@ export default function OrderList() {
       case 2: return <Tag color="purple">Tamamlandı</Tag>;
       case 3: return <Tag icon={<CloseCircleOutlined />} color="error">İptal</Tag>;
       case 4: return <Tag icon={<WarningOutlined />} color="warning">Kısmi Onay</Tag>;
-      default: return <Tag>Bilinmiyor</Tag>;
+      default: return <Tag>Diğer</Tag>;
     }
   };
 
@@ -375,40 +559,144 @@ export default function OrderList() {
     if (isSupplier()) {
       return record.warehouseName || 'Bilinmeyen Depo';
     }
-    return pharmacies.find(p => p.id === record.pharmacyId)?.name || 'Bilinmeyen';
+    return pharmacies.find(p => p.id === record.pharmacyId)?.name || 'Belirsiz';
   };
 
-  const renderDrugOptions = () => drugs.map(d => {
-    const availStock = getAvailableStockForDrug(d.id);
-    return (
-      <Select.Option key={d.id} value={d.id} label={d.name}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>{d.name}</span>
-          <Tag color={availStock > 0 ? 'green' : 'red'}>Stok: {availStock}</Tag>
-        </div>
-      </Select.Option>
-    );
-  });
+  const getOrderingInstitution = (record: Order) => {
+    if (record.direction === 'PharmacyToWarehouse') {
+      return pharmacies.find(p => p.id === record.pharmacyId)?.name || record.pharmacyName || 'Bilinmeyen Eczane';
+    }
+    return record.warehouseName || 'Bilinmeyen Depo';
+  };
+
+  const getTargetInstitution = (record: Order) => {
+    if (record.direction === 'PharmacyToWarehouse') {
+      return record.warehouseName || 'Bilinmeyen Depo';
+    }
+    return record.supplierName || 'Bilinmeyen Tedarikçi';
+  };
+
+  const renderDrugOptions = () => {
+    const drugList = (!editingOrderId && filteredDrugs.length > 0) ? filteredDrugs : drugs;
+    return drugList.map(d => {
+      const availStock = getAvailableStockForDrug(d.id);
+      return (
+        <Select.Option key={d.id} value={d.id} label={d.name}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span>{d.name}</span>
+            <Tag color={availStock > 0 ? 'green' : 'red'}>Stok: {availStock}</Tag>
+          </div>
+        </Select.Option>
+      );
+    });
+  };
+
+  // Admin Filter Logic - Filter orders based on admin filter state
+  const filteredOrders = useMemo(() => {
+    if (!isAdmin()) return orders;
+
+    return orders.filter(order => {
+      // Text search
+      if (adminFilters.searchText) {
+        const search = adminFilters.searchText.toLowerCase();
+        const drugNames = allOrderItems
+          .filter(i => i.orderId === order.id)
+          .map(i => drugs.find(d => d.id === i.drugId)?.name.toLowerCase() || '')
+          .join(' ');
+
+        const matchesSearch =
+          order.orderNumber.toLowerCase().includes(search) ||
+          drugNames.includes(search) ||
+          (order.pharmacyName || '').toLowerCase().includes(search) ||
+          (order.warehouseName || '').toLowerCase().includes(search) ||
+          (order.supplierName || '').toLowerCase().includes(search);
+
+        if (!matchesSearch) return false;
+      }
+
+      // Direction filter
+      if (adminFilters.direction !== 'all' && order.direction !== adminFilters.direction) {
+        return false;
+      }
+
+      // Pharmacy filter
+      if (adminFilters.pharmacyId !== 'all' && order.pharmacyId !== adminFilters.pharmacyId) {
+        return false;
+      }
+
+      // Warehouse filter
+      if (adminFilters.warehouseId !== 'all' && order.warehouseId !== adminFilters.warehouseId) {
+        return false;
+      }
+
+      // Supplier filter
+      if (adminFilters.supplierId !== 'all' && order.supplierId !== adminFilters.supplierId) {
+        return false;
+      }
+
+      // Status filter
+      if (adminFilters.status !== 'all' && order.status !== parseInt(adminFilters.status)) {
+        return false;
+      }
+
+      return true;
+    });
+  }, [orders, adminFilters, allOrderItems, drugs]);
+
+  // Admin filter handlers
+  const handleAdminFilterChange = (key: keyof AdminFilterState, value: string) => {
+    setAdminFilters(prev => ({ ...prev, [key]: value }));
+  };
+
+  const clearAdminFilters = () => {
+    setAdminFilters({
+      searchText: '',
+      direction: 'all',
+      pharmacyId: 'all',
+      warehouseId: 'all',
+      supplierId: 'all',
+      status: 'all'
+    });
+  };
+
+  const hasActiveFilters = adminFilters.searchText ||
+    adminFilters.direction !== 'all' ||
+    adminFilters.pharmacyId !== 'all' ||
+    adminFilters.warehouseId !== 'all' ||
+    adminFilters.supplierId !== 'all' ||
+    adminFilters.status !== 'all';
 
   const orderColumns = [
-    { title: 'Sipariş No', dataIndex: 'orderNumber', key: 'orderNumber', render: (text: string, record: Order) => <Button type="link" onClick={() => showOrderDetails(record)}>{text}</Button> },
-    { title: isSupplier() ? 'Sipariş Veren Depo' : 'Eczane', key: 'counterparty', render: (_: any, r: Order) => (
+    { title: 'Sipariş No', dataIndex: 'orderNumber', key: 'orderNumber', width: 140, render: (text: string, record: Order) => <Button type="link" onClick={() => { if (isAdmin()) { setDetailModalOrderId(record.id); setDetailModalOpen(true); } else { showOrderDetails(record); } }}>{text}</Button> },
+    { title: 'Sipariş Yönü', key: 'direction', width: 130, render: (_: any, r: Order) => (
+      <Tag color={r.direction === 'PharmacyToWarehouse' ? 'orange' : 'blue'}>
+        {r.direction === 'PharmacyToWarehouse' ? 'Eczane → Depo' : 'Depo → Tedarikçi'}
+      </Tag>
+    )},
+    { title: 'Siparişi Veren (Eczane / Depo)', key: 'ordering', width: 200, render: (_: any, r: Order) => (
       <div>
-        <Text strong>{getCounterpartyName(r)}</Text>
-        {isSupplier() && r.warehouseName && (
-          <div style={{ fontSize: 11, color: '#64748B' }}>
-            <InboxOutlined style={{ marginRight: 4, verticalAlign: 'middle' }} />
-            {r.warehouseName}
-          </div>
-        )}
+        <Text strong>{getOrderingInstitution(r)}</Text>
+        <div style={{ fontSize: 11, color: '#64748B' }}>
+          {r.direction === 'PharmacyToWarehouse' && r.pharmacistName && (
+            <span>Eczacı: {r.pharmacistName}</span>
+          )}
+          {r.direction === 'WarehouseToSupplier' && r.managerName && (
+            <span>Müdür: {r.managerName}</span>
+          )}
+        </div>
       </div>
     )},
-    { title: 'Kalem', key: 'items', render: (_: any, r: Order) => <Badge count={allOrderItems.filter(i => i.orderId === r.id).length} /> },
-    { title: 'Tarih', dataIndex: 'orderDate', key: 'orderDate', render: (d: string) => d ? new Date(d).toLocaleDateString('tr-TR') : '-' },
-    { title: 'Durum', dataIndex: 'status', key: 'status', render: (s: number) => getStatusTag(s) },
-    { title: 'İşlemler', key: 'actions', render: (_: any, r: Order) => (
+    { title: 'Karşı Kurum (Depo / Tedarikçi)', key: 'target', width: 200, render: (_: any, r: Order) => (
+      <div>
+        <Text strong>{getTargetInstitution(r)}</Text>
+      </div>
+    )},
+    { title: 'Kalem', key: 'items', width: 70, render: (_: any, r: Order) => <Badge count={allOrderItems.filter(i => i.orderId === r.id).length} /> },
+    { title: 'Tarih', dataIndex: 'orderDate', key: 'orderDate', width: 110, render: (d: string) => d ? new Date(d).toLocaleDateString('tr-TR') : '-' },
+    { title: 'Durum', dataIndex: 'status', key: 'status', width: 120, render: (s: number) => getStatusTag(s) },
+    { title: 'İşlemler', key: 'actions', width: 200, render: (_: any, r: Order) => (
       <Space>
-        <Button type="primary" icon={<ShoppingOutlined />} onClick={() => showOrderDetails(r)}>Detay</Button>
+        <Button type="primary" icon={<ShoppingOutlined />} size="small" onClick={() => { if (isAdmin()) { setDetailModalOrderId(r.id); setDetailModalOpen(true); } else { showOrderDetails(r); } }}>Detay</Button>
         {isSupplier() && r.status === 0 && (
           <>
             <Button size="small" type="primary" icon={<CheckCircleOutlined />} onClick={() => handleOrderAction(r.id, 1)}>Onayla</Button>
@@ -416,12 +704,18 @@ export default function OrderList() {
           </>
         )}
         {isSupplier() && r.status === 1 && (
-          <Button size="small" type="primary" icon={<TruckOutlined />} onClick={() => createShipmentForOrder(r.id)}>Sevkiyat Oluştur</Button>
+          <Button size="small" type="primary" icon={<TruckOutlined />} onClick={() => createShipmentForOrder(r.id)}>Sevkiyat</Button>
         )}
-        {!isSupplier() && (
+        {!isSupplier() && !isAdmin() && (
           <>
-            <Button icon={<EditOutlined />} onClick={() => showEditOrderModal(r)} />
-            <Popconfirm title="Sil?" onConfirm={() => handleOrderDelete(r.id)}><Button danger icon={<DeleteOutlined />} /></Popconfirm>
+            <Button size="small" icon={<EditOutlined />} onClick={() => showEditOrderModal(r)} />
+            <Popconfirm title="Sil?" onConfirm={() => handleOrderDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>
+          </>
+        )}
+        {isAdmin() && !isSupplier() && (
+          <>
+            <Button size="small" icon={<EditOutlined />} onClick={() => showEditOrderModal(r)} />
+            <Popconfirm title="Sil?" onConfirm={() => handleOrderDelete(r.id)}><Button size="small" danger icon={<DeleteOutlined />} /></Popconfirm>
           </>
         )}
       </Space>
@@ -473,6 +767,167 @@ export default function OrderList() {
     </Row>
   );
 
+  // Admin Filter Panel (only visible to Admin role)
+  const adminFilterPanel = isAdmin() ? (
+    <Card
+      className="shadow-sm rounded-xl overflow-hidden mb-5"
+      styles={{ body: { padding: '16px 20px' } }}
+      bordered={false}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Space>
+          <FilterOutlined style={{ color: '#FF7A00', fontSize: 18 }} />
+          <Text strong style={{ fontSize: 16, color: '#0F172A' }}>Gelişmiş Arama ve Filtre Paneli (Admin)</Text>
+        </Space>
+        <Button
+          type="text"
+          icon={showAdminFilters ? <ReloadOutlined /> : <ReloadOutlined />}
+          onClick={() => setShowAdminFilters(!showAdminFilters)}
+          style={{ fontSize: 12 }}
+        >
+          {showAdminFilters ? 'Gizle' : 'Göster'}
+        </Button>
+      </div>
+
+      {showAdminFilters && (
+        <>
+          <Row gutter={[16, 16]} style={{ marginBottom: 12 }}>
+            <Col xs={24} sm={12} md={8} lg={6}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Metin Arama</Text>
+                <Input
+                  placeholder="Sipariş No, İlaç veya İsim Ara..."
+                  prefix={<SearchOutlined />}
+                  value={adminFilters.searchText}
+                  onChange={(e) => handleAdminFilterChange('searchText', e.target.value)}
+                  allowClear
+                  style={{ width: '100%' }}
+                />
+              </Space>
+            </Col>
+
+            <Col xs={24} sm={12} md={8} lg={4}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Sipariş Yönü</Text>
+                <Select
+                  value={adminFilters.direction}
+                  onChange={(v) => handleAdminFilterChange('direction', v)}
+                  style={{ width: '100%' }}
+                  allowClear
+                  placeholder="Tümü"
+                >
+                  <Select.Option value="all">Tümü</Select.Option>
+                  <Select.Option value="PharmacyToWarehouse">Eczane → Depo</Select.Option>
+                  <Select.Option value="WarehouseToSupplier">Depo → Tedarikçi</Select.Option>
+                </Select>
+              </Space>
+            </Col>
+
+            <Col xs={24} sm={12} md={8} lg={5}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Eczane / Eczacı</Text>
+                <Select
+                  value={adminFilters.pharmacyId}
+                  onChange={(v) => handleAdminFilterChange('pharmacyId', v)}
+                  style={{ width: '100%' }}
+                  allowClear
+                  placeholder="Tüm Eczaneler / Eczacılar"
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  <Select.Option value="all">Tüm Eczaneler / Eczacılar</Select.Option>
+                  {pharmacies.map(p => (
+                    <Select.Option key={p.id} value={p.id}>
+                      {p.name} {p.pharmacistName ? `(${p.pharmacistName})` : ''}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Space>
+            </Col>
+
+            <Col xs={24} sm={12} md={8} lg={5}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Depo / Depocu</Text>
+                <Select
+                  value={adminFilters.warehouseId}
+                  onChange={(v) => handleAdminFilterChange('warehouseId', v)}
+                  style={{ width: '100%' }}
+                  allowClear
+                  placeholder="Tüm Depolar / Depocular"
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  <Select.Option value="all">Tüm Depolar / Depocular</Select.Option>
+                  {warehouses.map(w => (
+                    <Select.Option key={w.id} value={w.id}>
+                      {w.name} {w.managerName ? `(${w.managerName})` : ''}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Space>
+            </Col>
+
+            <Col xs={24} sm={12} md={8} lg={5}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Tedarikçi</Text>
+                <Select
+                  value={adminFilters.supplierId}
+                  onChange={(v) => handleAdminFilterChange('supplierId', v)}
+                  style={{ width: '100%' }}
+                  allowClear
+                  placeholder="Tüm Tedarikçiler"
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  <Select.Option value="all">Tüm Tedarikçiler</Select.Option>
+                  {suppliers.map(s => (
+                    <Select.Option key={s.id} value={s.id}>
+                      {s.name} {s.contactName ? `(${s.contactName} ${s.contactSurname})` : ''}
+                    </Select.Option>
+                  ))}
+                </Select>
+              </Space>
+            </Col>
+
+            <Col xs={24} sm={12} md={8} lg={4}>
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Text strong style={{ fontSize: 13 }}>Durum</Text>
+                <Select
+                  value={adminFilters.status}
+                  onChange={(v) => handleAdminFilterChange('status', v)}
+                  style={{ width: '100%' }}
+                  allowClear
+                  placeholder="Tümü"
+                >
+                  <Select.Option value="all">Tümü</Select.Option>
+                  <Select.Option value="0">Bekliyor</Select.Option>
+                  <Select.Option value="1">Onaylandı</Select.Option>
+                  <Select.Option value="2">Tamamlandı</Select.Option>
+                  <Select.Option value="3">İptal</Select.Option>
+                  <Select.Option value="4">Kısmi Onay</Select.Option>
+                </Select>
+              </Space>
+            </Col>
+          </Row>
+
+          {hasActiveFilters && (
+            <div style={{ textAlign: 'right', paddingTop: 8 }}>
+              <Button
+                type="text"
+                danger
+                icon={<CloseCircleOutlined />}
+                onClick={clearAdminFilters}
+                style={{ fontSize: 13 }}
+              >
+                Filtreleri Temizle
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  ) : null;
+
   return (
     <div className="p-6 space-y-5">
       {/* Page Header */}
@@ -497,14 +952,93 @@ export default function OrderList() {
       {/* KPI Cards - Modern White Surface */}
       {isSupplier() ? supplierKpiCards : defaultKpiCards}
 
+      {/* Admin Global Search & Filter Panel */}
+      {adminFilterPanel}
+
       {/* Table Card */}
       <Card
         className="shadow-sm rounded-xl overflow-hidden"
         styles={{ header: { borderBottom: '1px solid #F1F5F9', padding: '16px 20px' }, body: { padding: 0 } }}
         title={<span style={{ fontSize: 15, fontWeight: 600, color: '#0F172A' }}>{isSupplier() ? 'Depo Sipariş Listesi' : 'Sipariş Listesi'}</span>}
       >
-        <Table dataSource={orders} columns={orderColumns} rowKey="id" loading={loading} bordered={false} size="middle" locale={{ emptyText: <Text type="secondary">Henüz sipariş kaydı bulunmuyor.</Text> }} />
+        <Table dataSource={filteredOrders} columns={orderColumns} rowKey="id" loading={loading} bordered={false} size="middle" locale={{ emptyText: <Text type="secondary">Henüz sipariş kaydı bulunmuyor.</Text> }} />
       </Card>
+
+      {/* DETAY DRAWER (tüm rolleri için - supplier dahil) */}
+      <Drawer
+        title={selectedOrder ? `${selectedOrder.orderNumber} - Sipariş ve Stok Onay Yönetimi` : 'Sipariş Detayları'}
+        open={isDetailDrawerVisible}
+        onClose={() => setIsDetailDrawerVisible(false)}
+        width={880}
+        extra={
+          orderItems.length > 0 && (
+            <Button
+              type="primary"
+              icon={<CheckOutlined />}
+              loading={loadingItems}
+              disabled={loadingItems}
+              onClick={handleApproveAllItems}
+              style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}
+            >
+              Stok Dahilinde Tümünü Onayla
+            </Button>
+          )
+        }
+      >
+        {selectedOrder && (
+          <>
+            <Descriptions bordered size="small" column={2} style={{ marginBottom: 20 }}>
+              <Descriptions.Item label={isSupplier() ? 'Sipariş Veren Depo' : 'Eczane'}>
+                <Text strong>{getCounterpartyName(selectedOrder)}</Text>
+              </Descriptions.Item>
+              <Descriptions.Item label="Sipariş Durumu">
+                {getStatusTag(selectedOrder.status)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Sipariş Tarihi">
+                {selectedOrder.orderDate ? new Date(selectedOrder.orderDate).toLocaleDateString('tr-TR') : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Notlar">
+                {selectedOrder.notes || '-'}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Card size="small" title="Siparişe Yeni İlaç Ekle" style={{ marginBottom: 16, background: '#fafafa' }}>
+              <Form form={itemForm} layout="inline" onFinish={handleAddItem}>
+                <Form.Item name="drugId" rules={[{ required: true, message: 'İlaç Seçin' }]} style={{ flex: 1 }}>
+                  <Select placeholder="İlaç Seçin (Canlı Stok)" style={{ width: '100%' }} showSearch optionFilterProp="label">
+                    {renderDrugOptions()}
+                  </Select>
+                </Form.Item>
+                <Form.Item name="requestedQuantity" rules={[{ required: true, message: 'Miktar' }]}>
+                  <InputNumber placeholder="Miktar" min={1} style={{ width: 140 }} suffix="Kutu" />
+                </Form.Item>
+                <Form.Item style={{ marginRight: 0 }}>
+                  <Button type="primary" htmlType="submit" icon={<PlusOutlined />} disabled={loadingItems}>Ekle</Button>
+                </Form.Item>
+              </Form>
+            </Card>
+
+            <Table
+              dataSource={orderItems}
+              columns={itemColumns}
+              rowKey="id"
+              pagination={false}
+              size="middle"
+              loading={loadingItems}
+              bordered
+              locale={{ emptyText: <Empty description="Bu siparişte henüz ilaç kalemi bulunmuyor." /> }}
+            />
+          </>
+        )}
+      </Drawer>
+
+      {/* NEW: OrderDetailModal for Admin (and all roles) */}
+      <OrderDetailModal
+        open={detailModalOpen}
+        onClose={() => setDetailModalOpen(false)}
+        orderId={detailModalOrderId}
+        userRole={role}
+      />
 
       {!isSupplier() && (
         <>
@@ -517,23 +1051,140 @@ export default function OrderList() {
             footer={null}
           >
             <Form form={orderForm} layout="vertical" onFinish={handleOrderSave}>
+              {!editingOrderId && (
+                <Card size="small" style={{ marginBottom: 16, borderColor: '#ffe0c2', background: '#fff9f5' }}>
+                  <div style={{ marginBottom: 12 }}>
+                    <Text strong style={{ color: '#1e293b', fontSize: 14 }}>Sipariş Yönü / Alıcı Tipi</Text>
+                    <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+                      Siparişin hangi yönünde gideceğini seçin. Bu seçim alıcı ve kaynak belirler.
+                    </Text>
+                  </div>
+                  <Radio.Group
+                    value={orderDirection}
+                    onChange={(e) => handleOrderDirectionChange(e.target.value as OrderDirection)}
+                    style={{ display: 'flex', gap: 24 }}
+                  >
+                    <Radio.Button value="pharmacy-to-warehouse" style={{
+                      background: orderDirection === 'pharmacy-to-warehouse' ? '#ff7a00' : 'white',
+                      borderColor: orderDirection === 'pharmacy-to-warehouse' ? '#ff7a00' : '#d9d9d9',
+                      color: orderDirection === 'pharmacy-to-warehouse' ? 'white' : '#1e293b'
+                    }}>
+                      <Space>
+                        <ShopOutlined />
+                        <span>Eczane → Depo</span>
+                      </Space>
+                    </Radio.Button>
+                    <Radio.Button value="warehouse-to-supplier" style={{
+                      background: orderDirection === 'warehouse-to-supplier' ? '#1D4ED8' : 'white',
+                      borderColor: orderDirection === 'warehouse-to-supplier' ? '#1D4ED8' : '#d9d9d9',
+                      color: orderDirection === 'warehouse-to-supplier' ? 'white' : '#1e293b'
+                    }}>
+                      <Space>
+                        <DatabaseOutlined />
+                        <span>Depo → Tedarikçi</span>
+                      </Space>
+                    </Radio.Button>
+                  </Radio.Group>
+
+                  <div style={{ marginTop: 12, padding: 12, background: '#fafafa', borderRadius: 8, fontSize: 12, color: '#64748B' }}>
+                    {orderDirection === 'pharmacy-to-warehouse' ? (
+                      <>
+                        <strong>Eczane → Depo:</strong> Eczane kendi stok ihtiyacı için depoya sipariş verir.
+                        <br/>• Alıcı: Eczane (Sipariş veren)
+                        <br/>• Hedef: Depo (Stok kaynağı)
+                        <br/>• İlaç listesi: Seçilen depodaki mevcut stokla filtrelenir
+                      </>
+                    ) : (
+                      <>
+                        <strong>Depo → Tedarikçi:</strong> Depo kendi stok yenilemesi için tedarikçiye sipariş verir.
+                        <br/>• Alıcı: Depo (Sipariş veren)
+                        <br/>• Hedef: Tedarikçi (Stok kaynağı)
+                        <br/>• İlaç listesi: Seçilen tedarikçinin stok/parti listesiyle filtrelenir
+                      </>
+                    )}
+                  </div>
+                </Card>
+              )}
+
               <Row gutter={16}>
-                {!isPharmacy() && (
-                  <Col span={12}>
-                    <Form.Item name="pharmacyId" label="Siparişi Veren Eczane" rules={[{ required: true, message: 'Eczane seçiniz' }]}>
-                      <Select placeholder="Eczane Seçin" showSearch optionFilterProp="children">
-                        {pharmacies.map(p => <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>)}
-                      </Select>
-                    </Form.Item>
-                  </Col>
+                {orderDirection === 'pharmacy-to-warehouse' && (
+                  <>
+                    {(role === 'admin' || role === 'pharmacy') && (
+                      <Col span={role === 'pharmacy' ? 24 : 12}>
+                        <Form.Item
+                          name="pharmacyId"
+                          label="Alıcı Eczane"
+                          rules={[{ required: true, message: 'Eczane seçiniz' }]}
+                        >
+                          <Select
+                            placeholder={role === 'pharmacy' ? 'Kendi eczaneniz otomatik seçildi' : 'Eczane Seçin'}
+                            showSearch
+                            optionFilterProp="children"
+                            disabled={role === 'pharmacy'}
+                          >
+                            {pharmacies.map(p => <Select.Option key={p.id} value={p.id}>{p.name}</Select.Option>)}
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                    )}
+                    <Col span={role === 'pharmacy' ? 24 : 12}>
+                      <Form.Item
+                        name="warehouseId"
+                        label="Hedef Depo"
+                        rules={[{ required: true, message: 'Depo seçiniz' }]}
+                      >
+                        <Select
+                          placeholder="Depo Seçin"
+                          showSearch
+                          optionFilterProp="children"
+                          onChange={handleWarehouseChange}
+                        >
+                          {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
+                        </Select>
+                      </Form.Item>
+                    </Col>
+                  </>
                 )}
-                <Col span={isPharmacy() ? 24 : 12}>
-                  <Form.Item name="warehouseId" label="Hedef Depo" rules={[{ required: true, message: 'Depo seçiniz' }]}>
-                    <Select placeholder="Depo Seçin" showSearch optionFilterProp="children">
-                      {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
-                    </Select>
-                  </Form.Item>
-                </Col>
+
+                {orderDirection === 'warehouse-to-supplier' && (
+                  <>
+                    {(role === 'admin' || role === 'warehouse') && (
+                      <Col span={role === 'warehouse' ? 24 : 12}>
+                        <Form.Item
+                          name="warehouseId"
+                          label="Alıcı Depo"
+                          rules={[{ required: true, message: 'Depo seçiniz' }]}
+                        >
+                          <Select
+                            placeholder={role === 'warehouse' ? 'Kendi deponuz otomatik seçildi' : 'Depo Seçin'}
+                            showSearch
+                            optionFilterProp="children"
+                            disabled={role === 'warehouse'}
+                          >
+                            {warehouses.map(w => <Select.Option key={w.id} value={w.id}>{w.name}</Select.Option>)}
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                    )}
+                    <Col span={role === 'warehouse' ? 24 : 12}>
+                      <Form.Item
+                        name="supplierId"
+                        label="Hedef Tedarikçi"
+                        rules={[{ required: true, message: 'Tedarikçi seçiniz' }]}
+                      >
+                        <Select
+                          placeholder="Tedarikçi Seçin"
+                          showSearch
+                          optionFilterProp="children"
+                          onChange={handleSupplierChange}
+                        >
+                          {suppliers.map(s => <Select.Option key={s.id} value={s.id}>{s.name}</Select.Option>)}
+                        </Select>
+                      </Form.Item>
+                    </Col>
+                  </>
+                )}
+
                 <Col span={6}>
                   <Form.Item name="orderNumber" label="Sipariş Numarası" rules={[{ required: true, max: 50 }]}>
                     <Input placeholder="ORD-2026-001" />
@@ -631,73 +1282,13 @@ export default function OrderList() {
             </Form>
           </Modal>
 
-          {/* DETAY DRAWER */}
-          <Drawer
-            title={selectedOrder ? `${selectedOrder.orderNumber} - Sipariş ve Stok Onay Yönetimi` : 'Sipariş Detayları'}
-            open={isDetailDrawerVisible}
-            onClose={() => setIsDetailDrawerVisible(false)}
-            size={880}
-            extra={
-              orderItems.length > 0 && (
-                <Button
-                  type="primary"
-                  icon={<CheckOutlined />}
-                  loading={loadingItems}
-                  disabled={loadingItems}
-                  onClick={handleApproveAllItems}
-                  style={{ background: 'linear-gradient(135deg, #ff7a00, #ff9e4d)', borderColor: 'transparent', borderRadius: 10 }}
-                >
-                  Stok Dahilinde Tümünü Onayla
-                </Button>
-              )
-            }
-          >
-            {selectedOrder && (
-              <>
-                <Descriptions bordered size="small" column={2} style={{ marginBottom: 20 }}>
-                  <Descriptions.Item label={isSupplier() ? 'Sipariş Veren Depo' : 'Eczane'}>
-                    <Text strong>{getCounterpartyName(selectedOrder)}</Text>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Sipariş Durumu">
-                    {getStatusTag(selectedOrder.status)}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Sipariş Tarihi">
-                    {selectedOrder.orderDate ? new Date(selectedOrder.orderDate).toLocaleDateString('tr-TR') : '-'}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="Notlar">
-                    {selectedOrder.notes || '-'}
-                  </Descriptions.Item>
-                </Descriptions>
-
-                <Card size="small" title="Siparişe Yeni İlaç Ekle" style={{ marginBottom: 16, background: '#fafafa' }}>
-                  <Form form={itemForm} layout="inline" onFinish={handleAddItem}>
-                    <Form.Item name="drugId" rules={[{ required: true, message: 'İlaç Seçin' }]} style={{ flex: 1 }}>
-                      <Select placeholder="İlaç Seçin (Canlı Stok)" style={{ width: '100%' }} showSearch optionFilterProp="label">
-                        {renderDrugOptions()}
-                      </Select>
-                    </Form.Item>
-                    <Form.Item name="requestedQuantity" rules={[{ required: true, message: 'Miktar' }]}>
-                      <InputNumber placeholder="Miktar" min={1} style={{ width: 140 }} suffix="Kutu" />
-                    </Form.Item>
-                    <Form.Item style={{ marginRight: 0 }}>
-                      <Button type="primary" htmlType="submit" icon={<PlusOutlined />} disabled={loadingItems}>Ekle</Button>
-                    </Form.Item>
-                  </Form>
-                </Card>
-
-                <Table
-                  dataSource={orderItems}
-                  columns={itemColumns}
-                  rowKey="id"
-                  pagination={false}
-                  size="middle"
-                  loading={loadingItems}
-                  bordered
-                  locale={{ emptyText: <Empty description="Bu siparişte henüz ilaç kalemi bulunmuyor." /> }}
-                />
-              </>
-            )}
-          </Drawer>
+          {/* NEW: OrderDetailModal for Admin (and all roles) */}
+          <OrderDetailModal
+            open={detailModalOpen}
+            onClose={() => setDetailModalOpen(false)}
+            orderId={detailModalOrderId}
+            userRole={role}
+          />
         </>
       )}
     </div>

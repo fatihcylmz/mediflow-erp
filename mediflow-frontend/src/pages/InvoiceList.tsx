@@ -10,6 +10,7 @@ import {
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
+import InvoiceDetailModal from '../components/Financial/InvoiceDetailModal';
 
 const { Title, Text } = Typography;
 
@@ -56,14 +57,12 @@ export default function InvoiceList() {
 
   // Form Modal State
   const [isModalVisible, setIsModalVisible] = useState<boolean>(false);
+  const [isDetailModalVisible, setIsDetailModalVisible] = useState<boolean>(false);
   const [form] = Form.useForm();
   const [editingId, setEditingId] = useState<string | null>(null);
-
-  // A4 PDF / Görüntüleme Modal State
-  const [isPrintModalVisible, setIsPrintModalVisible] = useState<boolean>(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
-  useEffect(() => {
+    useEffect(() => {
     fetchInitialData();
   }, []);
 
@@ -157,7 +156,7 @@ export default function InvoiceList() {
 
   const showPrintModal = (invoice: Invoice) => {
     setSelectedInvoice(invoice);
-    setIsPrintModalVisible(true);
+    setIsDetailModalVisible(true);
   };
 
   const getStatusTag = (status: number) => {
@@ -518,7 +517,7 @@ export default function InvoiceList() {
               </Row>
 
               <Row gutter={20}>
-                <Col span={12}>
+                <Col span={8}>
                   <Form.Item name="issueDate" label={<span style={{ fontWeight: 600 }}>Fatura Tarihi</span>} rules={[{ required: true, message: 'Fatura tarihi zorunludur!' }]}>
                     <DatePicker
                       placeholder="Fatura Tarihi"
@@ -566,73 +565,15 @@ export default function InvoiceList() {
               </div>
             </Form>
           </Modal>
-
-          {/* Print/PDF Modal */}
-          <Modal
-            title={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{ width: 40, height: 40, background: 'linear-gradient(135deg, #10b981, #34d399)', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <PrinterOutlined style={{ color: 'white', fontSize: 20 }} />
-                </div>
-                <span style={{ fontWeight: 700, fontSize: 18 }}>Fatura PDF Görüntüleme</span>
-              </div>
-            }
-            open={isPrintModalVisible}
-            onCancel={() => setIsPrintModalVisible(false)}
-            footer={[
-              <Button key="print" onClick={() => setIsPrintModalVisible(false)} style={{ borderRadius: 10, background: 'linear-gradient(135deg, #10b981, #34d399)', color: 'white', border: 'none' }}>
-                Kapat
-              </Button>
-            ]}
-            width={800}
-          >
-            {selectedInvoice && (
-              <div style={{ padding: '40px', background: 'white', borderRadius: 12, boxShadow: '0 4px 24px rgba(0,0,0,0.08)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 30 }}>
-                  <div>
-                    <Title level={3} style={{ color: '#3b82f6', margin: 0 }}>Fatura</Title>
-                    <Text style={{ fontSize: 16, marginTop: 8 }}>
-                      <BarcodeOutlined style={{ marginRight: 8 }} />
-                      <strong>{selectedInvoice.invoiceNumber}</strong>
-                    </Text>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <Text style={{ fontSize: 14, color: '#6b7280' }}>Fatura Tarihi</Text>
-                    <Text strong>{selectedInvoice.issueDate ? dayjs(selectedInvoice.issueDate).format('DD/MM/YYYY') : '-'}</Text>
-                    <br />
-                    <Text style={{ fontSize: 14, color: '#6b7280' }}>Vade Tarihi</Text>
-                    <Text strong>{selectedInvoice.dueDate ? dayjs(selectedInvoice.dueDate).format('DD/MM/YYYY') : '-'}</Text>
-                  </div>
-                </div>
-
-                <div style={{ marginBottom: 30 }}>
-                  <Text style={{ fontSize: 14, color: '#6b7280' }}>
-                    {isSupplier() ? 'Alıcı Depo' : 'Fatura Edilen'}
-                  </Text>
-                  <Text strong style={{ fontSize: 16 }}>{getCounterpartyName(selectedInvoice)}</Text>
-                </div>
-
-                <div style={{ marginBottom: 30, padding: 20, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <Text><strong>Ara Toplam:</strong> {selectedInvoice.subTotal.toLocaleString()} ₺</Text>
-                    <Text><strong>KDV:</strong> {selectedInvoice.taxTotal.toLocaleString()} ₺</Text>
-                  </div>
-                  <div style={{ borderTop: '2px solid #3b82f6', paddingTop: 10, marginTop: 10 }}>
-                    <Text style={{ fontSize: 18, fontWeight: 700, color: '#3b82f6' }}><strong>Genel Toplam:</strong> {selectedInvoice.grandTotal.toLocaleString()} ₺</Text>
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'center', marginTop: 40, paddingTop: 20, borderTop: '1px solid #e2e8f0' }}>
-                  <div style={{ display: 'inline-block', padding: 10, background: '#f0fdf4', borderRadius: 8, border: '1px solid #22c55e' }}>
-                    <CheckCircleOutlined style={{ color: '#22c55e', marginRight: 8 }} />
-                    <Text strong style={{ color: '#16a34a' }}>{getStatusTag(selectedInvoice.status)}</Text>
-                  </div>
-                </div>
-              </div>
-            )}
-          </Modal>
         </>
       )}
+
+      <InvoiceDetailModal
+        open={isDetailModalVisible}
+        invoice={selectedInvoice}
+        onClose={() => setIsDetailModalVisible(false)}
+        drugs={drugs}
+      />
     </div>
   );
 }

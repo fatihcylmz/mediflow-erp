@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 import api from '../services/api';
 import { KPICard } from '../components/charts/DashboardCharts';
 import { getExpiryStatus } from '../utils/expiry';
+import ShipmentDetailModal from '../components/Shipments/ShipmentDetailModal';
 
 const { Title, Text } = Typography;
 
@@ -63,8 +64,6 @@ export default function ShipmentList() {
 
   const [isDetailModalVisible, setIsDetailModalVisible] = useState<boolean>(false);
   const [selectedShipment, setSelectedShipment] = useState<Shipment | null>(null);
-  const [shipmentItems, setShipmentItems] = useState<any[]>([]);
-  const [loadingItems, setLoadingItems] = useState<boolean>(false);
 
   useEffect(() => {
     fetchData();
@@ -215,19 +214,6 @@ export default function ShipmentList() {
   const showShipmentDetails = async (shipment: Shipment) => {
     setSelectedShipment(shipment);
     setIsDetailModalVisible(true);
-    setLoadingItems(true);
-
-    try {
-      let itemsToDisplay: any[] = [];
-      if (shipment.orderId) {
-        itemsToDisplay = orderItems.filter(item => item.orderId === shipment.orderId);
-      }
-      setShipmentItems(itemsToDisplay);
-    } catch (error: any) {
-      message.error('Sevkiyat kalemleri yüklenemedi.');
-    } finally {
-      setLoadingItems(false);
-    }
   };
 
   const getStatusTag = (status: number) => {
@@ -500,19 +486,14 @@ export default function ShipmentList() {
             </Form>
           </Modal>
 
-          <Modal
-            title={selectedShipment ? `İrsaliye Kalemleri - ${selectedShipment.trackingNumber}` : 'Sevkiyat İçeriği'}
+          <ShipmentDetailModal
             open={isDetailModalVisible}
-            onCancel={() => setIsDetailModalVisible(false)}
-            width={700}
-            footer={[<Button key="close" onClick={() => setIsDetailModalVisible(false)}>Kapat</Button>]}
-          >
-            {loadingItems ? (
-              <div style={{ textAlign: 'center', padding: '20px' }}>Yükleniyor...</div>
-            ) : (
-              <Table dataSource={shipmentItems} columns={itemColumns} rowKey="id" pagination={false} size="small" bordered />
-            )}
-          </Modal>
+            shipment={selectedShipment}
+            onClose={() => setIsDetailModalVisible(false)}
+            drugs={drugs}
+            stockBatches={stockBatches}
+            onChanged={() => fetchData()}
+          />
         </>
       )}
     </div>

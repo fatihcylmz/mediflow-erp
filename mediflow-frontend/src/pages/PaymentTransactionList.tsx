@@ -4,6 +4,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, DollarOutlined, CheckCircle
 import dayjs from 'dayjs';
 import api from '../services/api';
 import { DonutChart, KPICard } from '../components/charts/DashboardCharts';
+import PaymentTransactionDetailModal from '../components/Financial/PaymentTransactionDetailModal';
 
 const { Title, Text } = Typography;
 
@@ -483,75 +484,12 @@ export default function PaymentTransactionList() {
         />
       </Card>
 
-      {!isSupplier() && (
-        <>
-          {/* MODAL */}
-          <Modal
-            title={editingId ? "Ödeme Kaydını Düzenle" : "Yeni Ödeme Kaydı Oluştur"}
-            open={isModalVisible}
-            onCancel={() => setIsModalVisible(false)}
-            footer={null}
-            width={650}
-          >
-            <Form form={form} layout="vertical" onFinish={handleSubmit}>
-              <Form.Item name="invoiceId" label="Fatura" rules={[{ required: true, message: 'Fatura seçiniz' }]}>
-                <Select placeholder="Fatura Seçin" showSearch optionFilterProp="children">
-                  {invoices.filter(i => i.status !== 1).map(inv => (
-                    <Select.Option key={inv.id} value={inv.id}>
-                      {inv.invoiceNumber} - {currencyFormat(inv.grandTotal)}
-                    </Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-
-              <Form.Item name="paymentMethodId" label="Ödeme Yöntemi" rules={[{ required: true, message: 'Ödeme yöntemi seçiniz' }]}>
-                <Select placeholder="Ödeme Yöntemi Seçin" showSearch optionFilterProp="children">
-                  {methods.filter(m => m.isActive).map(m => (
-                    <Select.Option key={m.id} value={m.id}>{m.name} {(m.feePercentage ? `(${m.feePercentage}% ücret)` : '')}</Select.Option>
-                  ))}
-                </Select>
-              </Form.Item>
-
-              <Form.Item name="amount" label="Tutar (₺)" rules={[{ required: true, message: 'Tutar giriniz' }]}>
-                <InputNumber precision={2} min={0.01} style={{ width: '100%' }} />
-              </Form.Item>
-
-              <Form.Item name="feeAmount" label="İşlem Ücreti (₺)">
-                <InputNumber precision={2} min={0} style={{ width: '100%' }} />
-              </Form.Item>
-
-              <Form.Item name="paymentDate" label="Ödeme Tarihi" rules={[{ required: true, message: 'Tarih seçiniz' }]}>
-                <Select.Option key="now" value={dayjs().format('YYYY-MM-DDTHH:mm:ss')}>Şimdi</Select.Option>
-              </Form.Item>
-
-              <Form.Item name="transactionReference" label="Referans / İşlem No">
-                <Input placeholder="Banka referans numarası vb." style={{ width: '100%' }} />
-              </Form.Item>
-
-              <Form.Item name="status" label="Durum" rules={[{ required: true, message: 'Durum seçiniz' }]}>
-                <Select placeholder="Durum Seçin" style={{ width: '100%' }}>
-                  <Select.Option value={0}>Beklemede</Select.Option>
-                  <Select.Option value={1}>Tamamlandı</Select.Option>
-                  <Select.Option value={2}>Başarısız</Select.Option>
-                  <Select.Option value={3}>İade Edildi</Select.Option>
-                  <Select.Option value={4}>İptal Edildi</Select.Option>
-                </Select>
-              </Form.Item>
-
-              <Form.Item name="notes" label="Notlar">
-                <Input.TextArea rows={3} placeholder="İsteğe bağlı notlar..." style={{ width: '100%' }} />
-              </Form.Item>
-
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 24, paddingTop: 16, borderTop: '1px solid #F1F5F9' }}>
-                <Button type="default" onClick={() => setIsModalVisible(false)}>İptal</Button>
-                <Button type="primary" htmlType="submit" loading={loading} style={{ background: '#FF7A00', borderColor: '#FF7A00' }}>
-                  {editingId ? 'Güncelle' : 'Oluştur'}
-                </Button>
-              </div>
-            </Form>
-          </Modal>
-        </>
-      )}
+      <PaymentTransactionDetailModal
+        open={isModalVisible}
+        transaction={editingId ? transactions.find(t => t.id === editingId) ?? null : null}
+        onClose={() => setIsModalVisible(false)}
+        paymentMethods={methods}
+      />
     </div>
   );
 }

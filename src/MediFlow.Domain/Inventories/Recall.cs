@@ -19,6 +19,16 @@ public class Recall : FullAuditedAggregateRoot<Guid>
         Status = RecallStatus.Active;
     }
 
+    public Recall(Guid batchId, string reason, Guid initiatedByUserId, int affectedCount)
+    {
+        BatchId = batchId;
+        Reason = reason;
+        InitiatedByUserId = initiatedByUserId;
+        AffectedCount = affectedCount;
+        InitiatedAt = DateTime.UtcNow;
+        Status = RecallStatus.Active;
+    }
+
     public void Resolve(string note)
     {
         if (Status != RecallStatus.Active)

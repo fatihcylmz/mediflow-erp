@@ -8,10 +8,13 @@ using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
+using Volo.Abp.Users;
+using Volo.Abp.Domain.Entities;
 using MediFlow.Shipments;
 using MediFlow.Orders;
 using MediFlow.Pricing;
 using MediFlow.Inventories;
+using MediFlow.Suppliers;
 using MediFlow.Services;
 using MediFlow.Warehouses;
 
@@ -29,6 +32,7 @@ public class InvoiceAppService : CrudAppService<
     private readonly IRepository<DrugPriceHistory, Guid> _drugPriceHistoryRepository;
     private readonly IRepository<StockMovementLog, Guid> _stockMovementLogRepository;
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
+    private readonly IRepository<Supplier, Guid> _supplierRepository;
     private readonly PriceValidationService _priceValidationService;
 
     public InvoiceAppService(
@@ -38,6 +42,7 @@ public class InvoiceAppService : CrudAppService<
         IRepository<DrugPriceHistory, Guid> drugPriceHistoryRepository,
         IRepository<StockMovementLog, Guid> stockMovementLogRepository,
         IRepository<Warehouse, Guid> warehouseRepository,
+        IRepository<Supplier, Guid> supplierRepository,
         PriceValidationService priceValidationService) : base(repository)
     {
         _shipmentRepository = shipmentRepository;
@@ -45,6 +50,7 @@ public class InvoiceAppService : CrudAppService<
         _drugPriceHistoryRepository = drugPriceHistoryRepository;
         _stockMovementLogRepository = stockMovementLogRepository;
         _warehouseRepository = warehouseRepository;
+        _supplierRepository = supplierRepository;
         _priceValidationService = priceValidationService;
     }
 
@@ -52,12 +58,12 @@ public class InvoiceAppService : CrudAppService<
     {
         var query = await Repository.WithDetailsAsync(x => x.Items);
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
-        var supplierName = CurrentUser.FindClaim("SupplierName")?.Value;
+        var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
 
-        // Supplier rolü: yalnızca kendi faturasını görebilir
-        if (role == "Supplier" && !string.IsNullOrEmpty(supplierName))
+        // Supplier rolü: yalnızca kendi faturasını görebilir (SupplierId ile filtrele)
+        if (role == "Supplier" && Guid.TryParse(supplierIdClaim, out var supplierId))
         {
-            query = query.Where(i => i.SupplierName == supplierName || i.SupplierId.ToString() == supplierName);
+            query = query.Where(i => i.SupplierId == supplierId);
         }
 
         return query;
@@ -65,8 +71,23 @@ public class InvoiceAppService : CrudAppService<
 
     public override async Task<InvoiceDto> GetAsync(Guid id)
     {
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
+
         var queryable = await Repository.WithDetailsAsync(x => x.Items);
+
+        // Apply role-based filtering
+        if (role == "Supplier" && Guid.TryParse(supplierIdClaim, out var supplierId))
+        {
+            queryable = queryable.Where(i => i.SupplierId == supplierId);
+        }
+
         var entity = await AsyncExecuter.FirstOrDefaultAsync(queryable, x => x.Id == id);
+        if (entity == null)
+        {
+            throw new EntityNotFoundException(typeof(Invoice), id);
+        }
+
         var dto = ObjectMapper.Map<Invoice, InvoiceDto>(entity);
         return await populateWarehouseName(dto);
     }

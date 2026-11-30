@@ -8,10 +8,12 @@ using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp;
 using Volo.Abp.Uow;
+using Volo.Abp.Domain.Entities;
 using MediFlow.Payment;
 using MediFlow.Application.Contracts.Payment;
 using MediFlow.Invoices;
 using MediFlow.Warehouses;
+using MediFlow.Suppliers;
 
 namespace MediFlow.Application.Payment;
 
@@ -21,17 +23,20 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
     private readonly IRepository<PaymentTransaction, Guid> _paymentTransactionRepository;
     private readonly IRepository<Invoice, Guid> _invoiceRepository;
     private readonly IRepository<Warehouse, Guid> _warehouseRepository;
+    private readonly IRepository<Supplier, Guid> _supplierRepository;
 
     public PaymentAppService(
         IRepository<PaymentMethod, Guid> paymentMethodRepository,
         IRepository<PaymentTransaction, Guid> paymentTransactionRepository,
         IRepository<Invoice, Guid> invoiceRepository,
-        IRepository<Warehouse, Guid> warehouseRepository)
+        IRepository<Warehouse, Guid> warehouseRepository,
+        IRepository<Supplier, Guid> supplierRepository)
     {
         _paymentMethodRepository = paymentMethodRepository;
         _paymentTransactionRepository = paymentTransactionRepository;
         _invoiceRepository = invoiceRepository;
         _warehouseRepository = warehouseRepository;
+        _supplierRepository = supplierRepository;
     }
 
     // CRUD Operations - PaymentMethod
@@ -220,19 +225,65 @@ public class PaymentAppService : ApplicationService, IPaymentAppService
 
     public async Task<PaymentTransactionDto> GetPaymentTransactionAsync(Guid id)
     {
-        var transaction = await _paymentTransactionRepository.GetAsync(id);
-        return ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(transaction);
+        var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
+
+        var query = await _paymentTransactionRepository.GetQueryableAsync();
+
+        // Apply role-based filtering
+        if (role == "Supplier" && Guid.TryParse(supplierIdClaim, out var supplierId))
+        {
+            query = query.Where(t => t.InvoiceId.HasValue);
+        }
+
+        var transaction = await AsyncExecuter.FirstOrDefaultAsync(query, x => x.Id == id);
+        if (transaction == null)
+        {
+            throw new EntityNotFoundException(typeof(PaymentTransaction), id);
+        }
+
+        var dto = ObjectMapper.Map<PaymentTransaction, PaymentTransactionDto>(transaction);
+
+        if (transaction.InvoiceId.HasValue)
+        {
+            var invoice = await _invoiceRepository.FirstOrDefaultAsync(i => i.Id == transaction.InvoiceId.Value);
+            if (invoice != null)
+            {
+                dto.WarehouseId = invoice.WarehouseId;
+                dto.WarehouseName = invoice.WarehouseName;
+                dto.InvoiceNumber = invoice.InvoiceNumber;
+
+                var warehouse = await _warehouseRepository.FirstOrDefaultAsync(w => w.Id == invoice.WarehouseId);
+                if (!string.IsNullOrEmpty(dto.WarehouseName) && warehouse != null)
+                    dto.WarehouseName = warehouse.Name;
+            }
+        }
+
+        var method = await _paymentMethodRepository.FirstOrDefaultAsync(m => m.Id == transaction.PaymentMethodId);
+        if (method != null)
+            dto.PaymentMethodName = method.Name;
+
+        return dto;
     }
 
     public async Task<List<PaymentTransactionDto>> GetPaymentTransactionListAsync()
     {
         var role = CurrentUser.FindClaim(ClaimTypes.Role)?.Value;
+        var supplierIdClaim = CurrentUser.FindClaim("SupplierId")?.Value;
+
         var query = await _paymentTransactionRepository.GetQueryableAsync();
 
         // Supplier rolü: yalnızca kendi faturalarına ait ödemeleri görebilir
-        if (role == "Supplier")
+        if (role == "Supplier" && Guid.TryParse(supplierIdClaim, out var supplierId))
         {
-            query = query.Where(t => t.InvoiceId.HasValue);
+            // Join with Invoice to filter by SupplierId
+            var invoiceQuery = await _invoiceRepository.GetQueryableAsync();
+            var supplierInvoiceIds = invoiceQuery
+                .Where(i => i.SupplierId == supplierId)
+                .Select(i => i.Id)
+                .ToList();
+
+            query = query.Where(t => t.InvoiceId.HasValue && supplierInvoiceIds.Contains(t.InvoiceId.Value));
         }
 
         var transactions = await AsyncExecuter.ToListAsync(query);

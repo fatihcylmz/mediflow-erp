@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MediFlow.Domain.Shared\MediFlow.Domain.Shared.csproj" />
+    <ProjectReference Include="..\MediFlow.Domain\MediFlow.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>

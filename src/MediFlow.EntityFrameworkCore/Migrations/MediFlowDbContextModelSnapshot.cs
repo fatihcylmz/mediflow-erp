@@ -858,6 +858,9 @@ namespace MediFlow.Migrations
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("DeletionTime");
 
+                    b.Property<int>("Direction")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ExtraProperties")
                         .IsRequired()
                         .HasColumnType("text")
@@ -895,11 +898,25 @@ namespace MediFlow.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId1")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<Guid?>("WarehouseId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("WarehouseId1")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("WarehouseName")
-                        .HasColumnType("text");
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.HasKey("Id");
 
@@ -907,7 +924,13 @@ namespace MediFlow.Migrations
 
                     b.HasIndex("PharmacyId");
 
+                    b.HasIndex("SupplierId");
+
+                    b.HasIndex("SupplierId1");
+
                     b.HasIndex("WarehouseId");
+
+                    b.HasIndex("WarehouseId1");
 
                     b.ToTable("AppOrders", (string)null);
                 });
@@ -1796,6 +1819,10 @@ namespace MediFlow.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("PharmacyId");
+
                     b.HasIndex("WarehouseId");
 
                     b.ToTable("AppShipments", (string)null);
@@ -1824,6 +1851,10 @@ namespace MediFlow.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ShipmentId");
+
+                    b.HasIndex("StockBatchId");
 
                     b.ToTable("AppShipmentItems", (string)null);
                 });
@@ -3938,10 +3969,39 @@ namespace MediFlow.Migrations
 
             modelBuilder.Entity("MediFlow.Orders.Order", b =>
                 {
+                    b.HasOne("MediFlow.Pharmacies.Pharmacy", "Pharmacy")
+                        .WithMany()
+                        .HasForeignKey("PharmacyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MediFlow.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MediFlow.Suppliers.Supplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId1")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("MediFlow.Warehouses.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("MediFlow.Warehouses.Warehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId1")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pharmacy");
+
+                    b.Navigation("Supplier");
+
+                    b.Navigation("Warehouse");
                 });
 
             modelBuilder.Entity("MediFlow.Orders.OrderItem", b =>
@@ -3950,6 +4010,12 @@ namespace MediFlow.Migrations
                         .WithMany()
                         .HasForeignKey("DrugId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("MediFlow.Orders.Order", null)
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.HasOne("MediFlow.Inventories.StockBatch", "StockBatch")
@@ -3988,10 +4054,44 @@ namespace MediFlow.Migrations
 
             modelBuilder.Entity("MediFlow.Shipments.Shipment", b =>
                 {
-                    b.HasOne("MediFlow.Warehouses.Warehouse", null)
+                    b.HasOne("MediFlow.Orders.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("MediFlow.Pharmacies.Pharmacy", "Pharmacy")
+                        .WithMany()
+                        .HasForeignKey("PharmacyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MediFlow.Warehouses.Warehouse", "Warehouse")
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Pharmacy");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("MediFlow.Shipments.ShipmentItem", b =>
+                {
+                    b.HasOne("MediFlow.Shipments.Shipment", null)
+                        .WithMany("Items")
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MediFlow.Inventories.StockBatch", "StockBatch")
+                        .WithMany()
+                        .HasForeignKey("StockBatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("StockBatch");
                 });
 
             modelBuilder.Entity("Volo.Abp.AuditLogging.AuditLogAction", b =>
@@ -4198,6 +4298,16 @@ namespace MediFlow.Migrations
                 });
 
             modelBuilder.Entity("MediFlow.Invoices.Invoice", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("MediFlow.Orders.Order", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("MediFlow.Shipments.Shipment", b =>
                 {
                     b.Navigation("Items");
                 });

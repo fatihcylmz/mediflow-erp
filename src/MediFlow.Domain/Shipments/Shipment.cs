@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
 using Volo.Abp.Domain.Entities.Auditing;
+using MediFlow.Pharmacies;
+using MediFlow.Warehouses;
+using MediFlow.Orders;
 
 namespace MediFlow.Shipments;
 
@@ -19,4 +23,10 @@ public class Shipment : FullAuditedAggregateRoot<Guid>
     // Soğuk zincir sıcaklık takibi (°C)
     public decimal? TemperatureCelsius { get; set; }
     public ColdChainStatus ColdChainStatus { get; set; }
+
+    // Navigation properties for eager loading (N+1 önleme)
+    public virtual Pharmacy Pharmacy { get; set; }
+    public virtual Warehouse Warehouse { get; set; }
+    public virtual Order Order { get; set; }
+    public virtual ICollection<ShipmentItem> Items { get; set; } = new List<ShipmentItem>();
 }
