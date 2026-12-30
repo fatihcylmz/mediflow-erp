@@ -1,7 +1,7 @@
 # MediFlow RBAC Authorization - Complete
 
 ## Demo Account Changed
-- **Username changed**: `mehmutzortmaz` → `mehmet`
+- **Username changed**: former demo admin identifier → `mehmet`
 - **Role changed**: `Yonetedici` → `Admin`
 - **Display**: Now shows as `mehmet / Admin123!` in demo accounts
 - **Purpose**: Custom admin username as requested
