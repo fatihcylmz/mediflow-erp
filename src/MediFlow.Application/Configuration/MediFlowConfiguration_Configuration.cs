@@ -3,7 +3,7 @@ namespace MediFlow.Application.Configuration;
 public class MediFlowConfiguration
 {
     public const string AdminUsername = "admin_mehmet";
-    public const string AdminFullName = "Mehmet Zortmaz";
+    public const string AdminFullName = "Demo Yönetici";
     public const string AdminPassword = "Admin123!";
     public const string AdminEmail = "admin@mediflow.local";
 
