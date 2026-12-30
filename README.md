@@ -1,6 +1,6 @@
 # MediFlow Healthcare ERP Portfolio
 
-MediFlow is a production-ready healthcare ERP portfolio project built with ABP Framework, DDD architecture, .NET 10, and PostgreSQL. It demonstrates complex enterprise application development patterns and features for healthcare and pharmaceutical supply chain management.
+MediFlow is a personal healthcare ERP demo that runs locally. It demonstrates medicine inventory, supplier orders and stock tracking using ABP Framework, DDD architecture, .NET 10, and PostgreSQL. It is a portfolio demonstration, not a production deployment.
 
 ## Key Features
 
@@ -50,7 +50,7 @@ MediFlow is a production-ready healthcare ERP portfolio project built with ABP F
 - **Event-Driven**: Domain events for business logic
 - **Testing**: Comprehensive test coverage
 
-### Production Features
+### Application Features
 - **Docker Support**: Containerized deployment
 - **CORS Configuration**: Secure cross-origin resource sharing
 - **Authentication**: JWT-based token authentication
@@ -71,7 +71,7 @@ MediFlow is a production-ready healthcare ERP portfolio project built with ABP F
 2. **Complex Business Logic**: Healthcare domain modeling with entities like Drugs, Suppliers, Inventories
 3. **Advanced Payments**: Comprehensive payment processing with multiple method support
 4. **Clean Architecture**: Well-separated concerns following DDD principles
-5. **Production Readiness**: Full portfolio-ready implementation with all features working
+5. **Portfolio Demo**: Local demonstration of healthcare ERP workflows
 
 ## Running the Application
 
@@ -95,6 +95,8 @@ npm run dev
 ```
 
 ## Demo Accounts
+
+These accounts and credentials are intended for local demonstration only.
 
 **Admin**: `admin_mehmet` / `Admin123!`
 **Pharmacy**: `eczane_ahmet` / `Pharmacy123!`
@@ -151,4 +153,4 @@ npm run dev
 
 MediFlow demonstrates a comprehensive healthcare ERP solution that showcases modern .NET development practices, clean architecture, and enterprise-grade features. This project serves as a solid foundation for healthcare software development and enterprise portfolio presentations.
 
-The implementation successfully resolves all build errors and provides a production-ready solution with all core features functioning correctly.
+This project is intended for local evaluation and learning; production readiness has not been established.
