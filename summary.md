@@ -74,6 +74,6 @@ The C# build has package resolution issues unrelated to the code changes. The pr
 
 ## Pending / Next Steps
 - Resolve C# package reference issues for full build
-- Test login flow with demo credentials (mehmutzortmaz/Admin123!, eczane_ahmet/Pharmacy123!, depo_ayse/Warehouse123!, tedarikci_mustafa/Supplier123!)
+- Test login flow with demo credentials (admin_mehmet/Admin123!, eczane_ahmet/Pharmacy123!, depo_ayse/Warehouse123!, tedarikci_mustafa/Supplier123!)
 - Verify role-based dashboard access works correctly
 - Implement user-entity linking for proper data isolation (SupplierId on Orders, PharmacyId on Drugs, etc.)
